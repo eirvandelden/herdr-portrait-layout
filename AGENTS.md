@@ -10,7 +10,7 @@ This is plan 1 of 4. The folder bar (folders, live sort, hover peek), the right-
 
 Terms are in `GLOSSARY.md`: bar, clone recipe, feet, mirror edit, program ink, sheet, sheet margin, tab strip, upstream fixture, work column. Use them in code, tests and docs.
 
-- `layouts/portrait.json` is herdr-app's shipped `main.json` plus twelve mirror edits and nothing more. `test/layout.test.js` holds the list and compares both files.
+- `layouts/portrait.json` is herdr-app's shipped `main.json` plus thirteen mirror edits and nothing more. `test/layout.test.js` holds the list and compares both files.
 - The layout names no `theme`, no status line and no side panel, so an install shows the theme of its own `settings.json`.
 - `mods/tabs-bottom` is the shipped `sheet-tabs` mod with a licence header and a list of hand edits. `mods/pane-header` is the shipped `pane` mod with `programInk` from `sheet-pane`. The tests rebuild each clone from the shipped files and compare.
 - `mods/folder-bar` is `portrait-tree` from the upstream fixture, unchanged apart from its licence header and the asset paths its new name changes. `logic.mjs` stays a separate file.

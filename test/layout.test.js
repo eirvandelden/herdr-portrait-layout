@@ -35,7 +35,7 @@ const shippedMain = () => JSON.parse(readFileSync(shippedPath(SHIPPED_MAIN), "ut
 const patchedIds = () =>
   Object.values(layout().options).flatMap((option) => Object.values(option.set).flatMap(Object.keys));
 
-// The twelve mirror edits: shipped main.json becomes portrait.json. The object it receives is its own copy.
+// The thirteen mirror edits: shipped main.json becomes portrait.json. The object it receives is its own copy.
 // The bar (`sidebar`), `cloned_from` and `sheet_margin` are authored here, so they come from the layout itself.
 function withTheMirrorEdits(root) {
   const work = root.children.find((child) => child.id === "work");
@@ -43,7 +43,8 @@ function withTheMirrorEdits(root) {
   root.children = [withTheWorkEdits(work), findNode(layout(), "sidebar")]; // 2
   delete root.preview; // 3
   Object.assign(root, slice(layout(), "cloned_from")); // 4
-  root.options = { pane_gaps: root.options.pane_gaps, sheet_margin: layout().options.sheet_margin }; // 5
+  const { sheet_margin, window_strip } = layout().options;
+  root.options = { pane_gaps: root.options.pane_gaps, sheet_margin, window_strip }; // 5 and 13
   for (const patch of Object.values(root.options.pane_gaps.set)) delete patch.panel; // 6
   root.divider = layout().divider; // 12: the grab lane above the bar
   return root;
@@ -57,7 +58,7 @@ function withTheWorkEdits(work) {
   const top = work.children.find((child) => child.id === "work-bottom");
   top.id = "work-top"; // 9: first, and the tab strip moves last
   const tabs = work.children.find((child) => child.id === "tabs");
-  work.children = [top, ...work.children.filter((child) => child !== top && child !== tabs), tabs];
+  work.children = [findNode(layout(), "window-strip"), top, ...work.children.filter((child) => child !== top && child !== tabs), tabs]; // 13: the window strip
   findNode(work, "tabs").content = { mod: "tabs-bottom" }; // 10
   findNode(work, "main").content.pane.header.content.mod = "pane-header"; // 11
   return work;
@@ -110,10 +111,21 @@ test("titlebar, traffic lights and window drag stay as shipped", () => {
   assert.equal(findNode(layout(), "work").resizable, false);
 });
 
-test("the work column holds work-top, work-body, then tabs", () => {
-  assert.deepEqual(childIds(findNode(layout(), "work")), ["work-top", "work-body", "tabs"]);
+test("the work column holds the window strip, work-top, work-body, then tabs", () => {
+  assert.deepEqual(childIds(findNode(layout(), "work")), ["window-strip", "work-top", "work-body", "tabs"]);
   assert.equal(findNode(layout(), "tabs").size.px, 46);
   assert.equal(JSON.stringify(findNode(layout(), "work")).includes("sidebar"), false, "the work column names nothing of the bar");
+});
+
+test("the window strip clears the traffic lights and drags the window", () => {
+  const strip = findNode(layout(), "window-strip");
+  const [, lightsY] = layout().traffic_lights;
+
+  assert.equal(strip.window_drag, true);
+  assert.ok(strip.size.px >= lightsY + 16, "the strip must reach below the traffic lights");
+  assert.deepEqual(strip.children, []);
+  assert.equal(layout().options.window_strip.default, "on");
+  assert.deepEqual(layout().options.window_strip.set, { off: { "window-strip": { hidden: true } } });
 });
 
 test("the tab strip shows tabs-bottom", () => {
@@ -214,8 +226,9 @@ test("the two options patch disjoint nodes", () => {
   );
   const [first, second] = Object.values(byOption);
 
-  assert.deepEqual(Object.keys(byOption), ["pane_gaps", "sheet_margin"]);
+  assert.deepEqual(Object.keys(byOption), ["pane_gaps", "sheet_margin", "window_strip"]);
   assert.deepEqual(first.filter((id) => second.includes(id)), []);
+  assert.deepEqual(Object.values(byOption).flat().filter((id, index, all) => all.indexOf(id) !== index), []);
 });
 
 test(

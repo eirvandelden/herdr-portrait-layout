@@ -18,4 +18,4 @@ A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section be
 ### Notes
 
 - Until the next release, `folder-bar` shows what `portrait-tree` shows. It has no folders yet.
-- The layout names no `theme`, no status line and no side panel.
+- The layout names no `theme`, no status line and no side panel. The `window_strip` option (default on) keeps the macOS traffic lights clear in a window; turn it off in full screen.

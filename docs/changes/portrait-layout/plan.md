@@ -269,3 +269,4 @@ Test setup: `node --test` with a resolve hook that maps `herdr`, `gpui-kit` and 
 ## Deviation after delivery
 
 - Mirror edit 12: the root gets `divider: { width: 4, color: "chrome", hover: "accent" }`. With no divider the boundary above the bar has no width and cannot be dragged (Etienne: "i cant resize the vertical height"). herdr-app's documented sidebar layout gives its root a divider. Unverified in a live window.
+- Mirror edit 13: a `window-strip` row (32 px, `window_drag`) first in `work`, and a `window_strip` option (default `on`, `off` hides it). In a window the traffic lights sat over the panes and could not be pressed (Etienne). The plan's "no drag strip" assumed full screen only; the option turns the strip off there. Unverified in a live window.
