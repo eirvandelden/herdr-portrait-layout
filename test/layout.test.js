@@ -217,17 +217,15 @@ test("every option patch targets an existing node", () => {
   assert.deepEqual([...counts].filter(([, count]) => count > 1).map(([id]) => id), [], "portrait.json repeats node ids");
 });
 
-test("the two options patch disjoint nodes", () => {
+test("the three options patch disjoint nodes", () => {
   const byOption = Object.fromEntries(
     Object.entries(layout().options).map(([name, option]) => [
       name,
       [...new Set(Object.values(option.set).flatMap(Object.keys))],
     ]),
   );
-  const [first, second] = Object.values(byOption);
 
   assert.deepEqual(Object.keys(byOption), ["pane_gaps", "sheet_margin", "window_strip"]);
-  assert.deepEqual(first.filter((id) => second.includes(id)), []);
   assert.deepEqual(Object.values(byOption).flat().filter((id, index, all) => all.indexOf(id) !== index), []);
 });
 
