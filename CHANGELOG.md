@@ -2,7 +2,7 @@
 
 All notable changes to this project are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
-A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
+Each merge to `main` releases the next version: a release commit, a tag `X.Y.Z` and a GitHub Release that holds its section below. A pull request adds a fragment in `changelog.d/` to choose the bump level and never edits this file.
 
 ## 0.1.0 - 2026-12-18
 

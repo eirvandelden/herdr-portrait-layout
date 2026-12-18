@@ -20,7 +20,17 @@ Terms are in `GLOSSARY.md`: bar, clone recipe, feet, mirror edit, program ink, s
 
 - `npm ci` — install ESLint.
 - `npm test` — `node --test` with a resolve hook that maps `herdr`, `gpui-kit` and `gpui-base` to `test/stubs/`. Tests that compare with herdr-app's shipped files skip when `~/.config/herdr-app` lacks them. Tests that run `herdr-app check` skip when herdr-app is not installed. A full run on Etienne's machine skips nothing.
-- `npm run lint` — ESLint on `test/` and the config. It skips `mods/` and `test/upstream/`.
+- `npm run lint` — ESLint on `script/`, `test/` and the config. It skips `mods/` and `test/upstream/`.
+
+## Changelog
+
+Each merge to `main` releases a version (`X.Y.Z`, no `v`): the `Release` workflow runs `script/semver/publish.js`. A pull request adds a fragment and nothing else.
+
+- Add `changelog.d/<branch-slug>.md` with front matter `level: patch|minor|major` and `###` sections from `Added`, `Changed`, `Fixed`, `Upgrading`. `changelog.d/README.md` has the format.
+- A `major` fragment needs numbered `### Upgrading` steps; a lower level must not have the section.
+- `patch` for CI, tooling and fixes; `minor` for a new mod, option or layout; `major` for a change that makes an installer act.
+- Never edit `CHANGELOG.md`, `package.json` or `package-lock.json` versions in a branch, and never edit or delete a fragment: the `Fragments` check refuses it.
+- The highest level among the merged fragments wins. No fragment releases a patch.
 
 ## Gotchas
 
@@ -34,3 +44,7 @@ Terms are in `GLOSSARY.md`: bar, clone recipe, feet, mirror edit, program ink, s
 - Never edit the shipped mods or layouts under `~/.config/herdr-app`. herdr-app overwrites them on update.
 - `tabs-bottom` opens the shipped `sheet-tabs` popup for its "more" buttons (`openOverlay({ mod: "sheet-tabs" })`), because the clone does not carry the popup code.
 - A symlinked mod folder is not watched. After a change, restart herdr-app or relink.
+- After a stacked base is squash-merged, rebase with `git rebase --onto main <old-base-tip> <branch>`. A plain `git rebase main` replays the base's fragments, and the `Fragments` check refuses them.
+- A broken fragment that reached `main` blocks every release. The `Fragments` check refuses an edit of a fragment in a pull request, so Etienne pushes the fix to `main` directly.
+- Branch protection on `main` needs a bypass for `github-actions[bot]`, or the release push fails three times.
+- `script/semver/publish.js` resets the checkout to `origin/main`, so it refuses to run outside GitHub Actions.
