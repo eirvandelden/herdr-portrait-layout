@@ -8,5 +8,6 @@
 - **Sheet** — the rounded `sheet` row in the `background` color that holds a layout's tab block, on `chrome`, as in herdr-app's `main` layout. Avoid: card, frame.
 - **Sheet margin** — the childless rows `sheet-left-margin`, `sheet-right-margin` and `work-top` that show `chrome` around the sheet; the `sheet_margin` option sets them. Avoid: gutter, padding.
 - **Tab strip** — the `tabs` block under the sheet, drawn by `tabs-bottom`. Avoid: tabs bar.
+- **Window strip** — the 32 px `window-strip` row first in the work column, a `window_drag` area that keeps the macOS traffic lights over `chrome` and not over the panes. The `window_strip` option hides it (`off`) for full screen. Avoid: title bar, drag bar.
 - **Upstream fixture** — Miguel Chitiva Diaz's `portrait-tree` folder at a pinned commit, kept under `test/upstream/portrait-tree/` with a `SOURCE` file that records the URL, the commit and each file's git blob hash.
-- **Work column** — the `work` node: the sheet margin, the sheet with the active tab's panes, then the tab strip. Every layout of the repository uses the same one.
+- **Work column** — the `work` node: the window strip, the sheet margin, the sheet with the active tab's panes, then the tab strip. Every layout of the repository uses the same one.

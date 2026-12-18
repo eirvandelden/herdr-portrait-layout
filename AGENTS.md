@@ -8,7 +8,7 @@ This is plan 1 of 4. The folder bar (folders, live sort, hover peek), the right-
 
 ## Domain
 
-Terms are in `GLOSSARY.md`: bar, clone recipe, feet, mirror edit, program ink, sheet, sheet margin, tab strip, upstream fixture, work column. Use them in code, tests and docs.
+Terms are in `GLOSSARY.md`: bar, clone recipe, feet, mirror edit, program ink, sheet, sheet margin, tab strip, upstream fixture, window strip, work column. Use them in code, tests and docs.
 
 - `layouts/portrait.json` is herdr-app's shipped `main.json` plus thirteen mirror edits and nothing more. `test/layout.test.js` holds the list and compares both files.
 - The layout names no `theme`, no status line and no side panel, so an install shows the theme of its own `settings.json`.
