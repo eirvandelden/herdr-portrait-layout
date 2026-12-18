@@ -1,9 +1,9 @@
 // Tab strip of the portrait layout. Cloned from Herdr's sheet-tabs mod (Apache-2.0, see
 // LICENSE-APACHE); this copy is changed: no panel code, window icons from its own folder, rounded
-// bottom corners and no feet.
+// bottom corners, no feet and no traffic-light gap.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, props, theme, window, layout, settings } from "herdr";
+import { spaces, panes, run, openOverlay, props, theme, window, settings } from "herdr";
 
 
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
@@ -113,10 +113,7 @@ export default class Tabs extends View {
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
-    const root = layout(), w = window();
-    const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
-      ? Math.max(0, (root.traffic_lights[0] + 64) / settings().zoom)
-      : 0;
+    const w = window();
     if (selected !== this.selected || active !== this.selectedIndex) {
       this.selected = selected;
       this.selectedIndex = active;
@@ -125,8 +122,8 @@ export default class Tabs extends View {
     const windows = w?.platform === "windows";
     const rowWidth = (this.rowWidth ?? Infinity) / settings().zoom;
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
-    const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - 28 < 90;
-    const left = Math.max(compact ? 4 : 11, lightsPadding);
+    const compact = rowWidth - 11 - 12 - captions - 28 < 90;
+    const left = compact ? 4 : 11;
     const right = compact ? 4 : 12;
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const tabRoom = rowWidth - left - right - captionWidth - 28;

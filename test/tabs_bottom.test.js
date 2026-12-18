@@ -9,7 +9,7 @@ import { cloneOf, linkedModCheck, modFile, modFolder, shippedPath, unlessHerdrAp
 const HEADER =
   "// Tab strip of the portrait layout. Cloned from Herdr's sheet-tabs mod (Apache-2.0, see\n" +
   "// LICENSE-APACHE); this copy is changed: no panel code, window icons from its own folder, rounded\n" +
-  "// bottom corners and no feet.\n";
+  "// bottom corners, no feet and no traffic-light gap.\n";
 const RENAMES = [
   ["mods/sheet-tabs/", "mods/tabs-bottom/"],
   ["mods/tabs/win-", "mods/tabs-bottom/win-"],
@@ -19,17 +19,15 @@ const RENAMES = [
 ];
 const EDITS = [
   [/^import \{ Button, h_flex.*\n/m, 'import { h_flex, ScrollHandle } from "gpui-base";\n'],
-  [/^import \{ spaces, panes, checking.*\n/m, 'import { spaces, panes, run, openOverlay, props, theme, window, layout, settings } from "herdr";\n'],
+  [/^import \{ spaces, panes, checking.*\n/m, 'import { spaces, panes, run, openOverlay, props, theme, window, settings } from "herdr";\n'],
   [/^import \{ SIDEBAR.*\n/m, ""],
   [/^function shownPanel.*?(?=^export default class)/ms, ""],
   [/ {2}savePanel\(space, value\).*?(?= {2}\/\/ One tab per wheel notch)/s, ""],
   [/ {2}\/\/ The first space follows.*?(?= {2}render\(cx\) \{)/s, ""],
-  [
-    / {4}const root = layout\(\), sidebar.*? {6}: 0;\n/s,
-    "    const root = layout(), w = window();\n" +
-      '    const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights\n' +
-      "      ? Math.max(0, (root.traffic_lights[0] + 64) / settings().zoom)\n      : 0;\n",
-  ],
+  [/ {4}const root = layout\(\), sidebar.*? {6}: 0;\n/s, "    const w = window();\n"],
+  // No traffic-light gap: the strip sits at the bottom of the work column, away from the window buttons.
+  [" - Math.max(11, lightsPadding) - 12 - captions", " - 11 - 12 - captions"],
+  ["const left = Math.max(compact ? 4 : 11, lightsPadding);", "const left = compact ? 4 : 11;"],
   [/ {4}const enabled = shared.*\n/, ""],
   [/ {4}const restore = .*\n/, ""],
   [" - captions - restore - 28 < 90", " - captions - 28 < 90"],
@@ -72,6 +70,15 @@ test("keeps the more button on both sides", () => {
 
   assert.ok(source.includes('more("left", hiddenLeft)'));
   assert.ok(source.includes('more("right", hiddenRight)'));
+});
+
+test("keeps no traffic-light gap", () => {
+  const source = modFile("tabs-bottom", "main.js");
+
+  for (const term of ["traffic_lights", "lightsPadding"]) {
+    assert.equal(source.includes(term), false, term);
+  }
+  assert.ok(source.includes("const left = compact ? 4 : 11;"));
 });
 
 test("keeps no panel or sidebar state", () => {
