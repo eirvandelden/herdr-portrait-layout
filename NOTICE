@@ -1,0 +1,76 @@
+herdr-portrait-layout
+
+The code in this repository is MIT licensed, see LICENSE.
+
+Everything below keeps its own Apache-2.0 license, see LICENSE-APACHE. Each copied main.js starts with a header that marks it as a changed copy.
+
+1. Copied from Herdr (Apache-2.0)
+---------------------------------
+
+- layouts/portrait.json, from Herdr's main layout (layouts/main.json), changed: eleven mirror edits, listed in test/layout.test.js.
+- mods/tabs-bottom/main.js, from Herdr's sheet-tabs mod, changed: no panel code, window icons from its own folder, rounded bottom corners and no feet.
+- mods/tabs-bottom/mod.json, from the same mod, with cloned_from added and a new title.
+- mods/tabs-bottom/win-close.svg, win-max.svg, win-min.svg and win-restore.svg, from Herdr's tabs mod, unchanged.
+- mods/pane-header/main.js, from Herdr's pane mod, changed, with programInk taken from Herdr's sheet-pane mod (mods/sheet-pane/main.js).
+- mods/pane-header/mod.json, from the pane mod, with cloned_from added.
+- mods/pane-header/close.svg, split-down.svg, split-right.svg, unzoom.svg and zoom.svg, from Herdr's pane mod, unchanged.
+
+2. Copied from Miguel Chitiva Diaz's herdr-portrait-layout (Apache-2.0)
+-----------------------------------------------------------------------
+
+Copyright 2026 Miguel Chitiva Diaz. Source: https://github.com/miguelalexanderdiaz/herdr-portrait-layout at commit 8d64419a3a6934d3d2a0e26e8a7e139650b1985e, folder mods/portrait-tree.
+
+- mods/folder-bar/main.js, from mods/portrait-tree/main.js, changed: a licence header, and the asset paths follow the new folder name.
+- mods/folder-bar/logic.mjs, mod.json, chevron-left.svg, chevron-right.svg, fold.svg, plus.svg, server.svg, spinner.svg and unfold.svg, from the same folder, unchanged.
+- test/upstream/portrait-tree/ (chevron-left.svg, chevron-right.svg, fold.svg, logic.mjs, main.js, mod.json, plus.svg, server.svg, spinner.svg, unfold.svg and SOURCE), the unchanged fixture that the tests compare mods/folder-bar with. SOURCE records the commit and each file's git blob hash.
+- test/folder_bar_logic.test.js, from tests/tree.test.mjs, changed: the import path, the control-character check and the old planColumns reference, rewritten so ESLint passes. test/fake-home.mjs, from tests/fake-home.mjs, unchanged.
+
+fold.svg and unfold.svg were drawn for Miguel's project. spinner.svg, server.svg, plus.svg, chevron-left.svg and chevron-right.svg are copies of Herdr's icons (Herdr 0.1.12), which are Lucide ISC and Feather MIT glyphs or Herdr's own work under Apache-2.0.
+
+3. Icons: Lucide (ISC License; some also MIT)
+---------------------------------------------
+
+The icons of section 2 that carry Lucide's license are used under the texts below, as in Miguel's NOTICE.
+
+Lucide license (https://github.com/lucide-icons/lucide/blob/main/LICENSE):
+
+  ISC License
+
+  Copyright (c) 2026 Lucide Icons and Contributors
+
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted, provided that the above
+  copyright notice and this permission notice appear in all copies.
+
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+  WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+  MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+  ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+  WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+  ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+  OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Lucide icons derived from the Feather project (`plus.svg`, `chevron-down.svg`, `chevron-left.svg`, `chevron-right.svg`)
+are also available under the MIT License:
+
+  The MIT License (MIT)
+
+  Copyright (c) 2013-present Cole Bemis
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
