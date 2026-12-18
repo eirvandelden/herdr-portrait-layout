@@ -1,0 +1,31 @@
+---
+name: Fragments
+
+on:
+  pull_request:
+    # edited fires when a stacked pull request is retargeted to a new base.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fragments-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fragments:
+    name: Changelog fragments
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: Fail on a broken, edited or re-added fragment
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node script/semver/fragments.js "origin/${BASE_REF}" HEAD
