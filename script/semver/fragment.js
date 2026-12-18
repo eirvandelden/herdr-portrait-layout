@@ -27,9 +27,9 @@ export class Fragment {
   }
 
   static #split(text, path) {
-    const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+    const match = /^---\n(?:([\s\S]*?)\n)?---\n?([\s\S]*)$/.exec(text);
     if (!match) throw new Fragment.Invalid(`${path}: no front matter`);
-    return [Fragment.#frontOf(match[1], path), match[2]];
+    return [Fragment.#frontOf(match[1] ?? "", path), match[2]];
   }
 
   static #frontOf(text, path) {
