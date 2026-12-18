@@ -60,7 +60,7 @@ export class PullRequest {
   #consumed(added) {
     return added
       .filter((path) => this.#git("log", "-n", "1", "--format=%H", this.#base, "--", path).trim() !== "")
-      .map((path) => `${path}: a release already consumed this fragment; rebase with git rebase --onto`);
+      .map((path) => `${path}: a release already consumed this fragment; rename the fragment, or rebase a replayed base with git rebase --onto`);
   }
 
   #changed(filter) {

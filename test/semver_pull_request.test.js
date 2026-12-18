@@ -53,6 +53,7 @@ test("re-adding a released fragment fails", () => {
   const { status, output } = check(fx);
   assert.equal(status, 1);
   assert.match(output, /changelog\.d\/old\.md: a release already consumed this fragment/);
+  assert.match(output, /rename the fragment/);
 });
 
 test("an invalid fragment fails with its path and reason", () => {
