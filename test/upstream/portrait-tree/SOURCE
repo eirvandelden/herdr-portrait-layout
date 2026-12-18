@@ -1,0 +1,15 @@
+url: https://github.com/miguelalexanderdiaz/herdr-portrait-layout
+commit: 8d64419a3a6934d3d2a0e26e8a7e139650b1985e
+path: mods/portrait-tree
+license: Apache-2.0, Copyright 2026 Miguel Chitiva Diaz
+blobs:
+1f3e278feb1fcdf3de6b2e39ffbdcf07d5f76dcd chevron-left.svg
+8803baf2c93bed2edb8de9c92ad69a7913435dba chevron-right.svg
+a0e7bd694f08c1cedc8fe74106a421c47aedcfc3 fold.svg
+d600e41c8bd09c13d5ba1dea751dd2867a6b9ab5 logic.mjs
+3b7bf21baba6904d6840860c41c9fdb7edb638d5 main.js
+d6da6b861cd0bcfd65bbf5e114ffef404feb0e18 mod.json
+75170c50388da25932069320994ed84bdce8fcf1 plus.svg
+5ab2a05bb6f9f300b1335dedeb2ad0c1bd0b7c3e server.svg
+4ccbcf3dc5737b3459b6912b3758d1798b81ef66 spinner.svg
+b8361e31f6973d58f8b60e5c314e16689e3b4f25 unfold.svg
