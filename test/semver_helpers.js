@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Shell } from "../script/semver/shell.js";
 
+// A git hook (pre-push) hands its children GIT_DIR and friends; a fixture must never see them.
+for (const key of Object.keys(process.env)) if (key.startsWith("GIT_")) delete process.env[key];
+
 // Etienne's global git config (hooks path, signing, templates, default branch) never reaches a test.
 Object.assign(process.env, {
   GIT_CONFIG_GLOBAL: "/dev/null",
