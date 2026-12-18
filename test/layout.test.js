@@ -35,7 +35,7 @@ const shippedMain = () => JSON.parse(readFileSync(shippedPath(SHIPPED_MAIN), "ut
 const patchedIds = () =>
   Object.values(layout().options).flatMap((option) => Object.values(option.set).flatMap(Object.keys));
 
-// The eleven mirror edits: shipped main.json becomes portrait.json. The object it receives is its own copy.
+// The twelve mirror edits: shipped main.json becomes portrait.json. The object it receives is its own copy.
 // The bar (`sidebar`), `cloned_from` and `sheet_margin` are authored here, so they come from the layout itself.
 function withTheMirrorEdits(root) {
   const work = root.children.find((child) => child.id === "work");
@@ -45,6 +45,7 @@ function withTheMirrorEdits(root) {
   Object.assign(root, slice(layout(), "cloned_from")); // 4
   root.options = { pane_gaps: root.options.pane_gaps, sheet_margin: layout().options.sheet_margin }; // 5
   for (const patch of Object.values(root.options.pane_gaps.set)) delete patch.panel; // 6
+  root.divider = layout().divider; // 12: the grab lane above the bar
   return root;
 }
 
@@ -89,10 +90,17 @@ test("the root sets no theme, no status line and no preview", () => {
   assert.equal("preview" in layout(), false);
 });
 
-test("the root paints chrome with main's terminal padding and no divider", () => {
+test("the root paints chrome with main's terminal padding", () => {
   assert.equal(layout().background, "chrome");
   assert.deepEqual(layout().terminal_padding, [6, 18]);
-  assert.equal("divider" in layout(), false, "a root divider would draw a line above the bar");
+});
+
+test("the boundary above the bar has a grab lane that shows only on hover", () => {
+  const { divider } = layout();
+
+  assert.ok(divider.width >= 4, "a boundary with no width has nothing to drag");
+  assert.equal(divider.color, "chrome");
+  assert.equal(divider.hover, "accent");
 });
 
 test("titlebar, traffic lights and window drag stay as shipped", () => {

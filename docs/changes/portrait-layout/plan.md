@@ -265,3 +265,7 @@ Test setup: `node --test` with a resolve hook that maps `herdr`, `gpui-kit` and 
 - Skips can hide the proof → fixed (a folder-link check per mod; the full run must report zero skips)
 - The complexity claims are inaccurate → fixed (asymptotic claims removed)
 - The fixture identity is unchecked → fixed (SOURCE records git blob hashes, and a test compares them)
+
+## Deviation after delivery
+
+- Mirror edit 12: the root gets `divider: { width: 4, color: "chrome", hover: "accent" }`. With no divider the boundary above the bar has no width and cannot be dragged (Etienne: "i cant resize the vertical height"). herdr-app's documented sidebar layout gives its root a divider. Unverified in a live window.

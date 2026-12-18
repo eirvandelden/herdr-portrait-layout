@@ -201,6 +201,11 @@
     6,
     18
   ],
+  "divider": {
+    "width": 4,
+    "color": "chrome",
+    "hover": "accent"
+  },
   "children": [
     {
       "id": "work",

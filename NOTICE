@@ -7,7 +7,7 @@ Everything below keeps its own Apache-2.0 license, see LICENSE-APACHE. Each copi
 1. Copied from Herdr (Apache-2.0)
 ---------------------------------
 
-- layouts/portrait.json, from Herdr's main layout (layouts/main.json), changed: eleven mirror edits, listed in test/layout.test.js.
+- layouts/portrait.json, from Herdr's main layout (layouts/main.json), changed: twelve mirror edits, listed in test/layout.test.js.
 - mods/tabs-bottom/main.js, from Herdr's sheet-tabs mod, changed: no panel code, window icons from its own folder, rounded bottom corners and no feet.
 - mods/tabs-bottom/mod.json, from the same mod, with cloned_from added and a new title.
 - mods/tabs-bottom/win-close.svg, win-max.svg, win-min.svg and win-restore.svg, from Herdr's tabs mod, unchanged.
