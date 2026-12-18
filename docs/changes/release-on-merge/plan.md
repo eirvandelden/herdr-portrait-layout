@@ -203,12 +203,17 @@ Every place `repository.js` and its neighbours do not diff one-to-one with MVPA.
 - `#pushed` keeps its last error for the final message.
 - `#section` uses the JavaScript regex above.
 - `publish.js` refuses to run outside GitHub Actions.
+- `Shell.call` returns stdout only; stderr goes into the `Shell.Failed` message. Ruby's `capture2e` returns both merged.
+- `Verdict.lines` prints `fragments ok` on a pass; Ruby prints nothing.
+- `Release#notes` dates in UTC; Ruby uses the local `Date.today`.
+- Empty front matter is refused as `no level`, as Ruby's YAML gives `{}` and refuses the missing level.
+- `#rollback` lists the remote tags with one `git ls-remote` call; Ruby calls it once per local tag.
 
 Not checked: herdr-portrait-layout is JavaScript; there is no Steep or RBS. JSDoc types are documentation only.
 
 ### Complexity
 
-F = fragments on `main`, M = release commits missing a tag or GitHub Release, A ≤ 3 push attempts. `publish` runs O(A · (F + M)) child processes: refresh 2, reconcile 2 plus about 3 per repair, the bootstrap once in the repository's life (1 `log -G` plus a repair), 1 `ls-files` and 1 `log --diff-filter=A` per fragment, then rm, write, `npm test`, add, commit, diff-tree, update-ref, push, rev-parse, `gh release create`. `npm test` dominates the time. `verdict` runs 2 `git diff` calls plus one read per added fragment; no network. `Release.plan` and `notes` are in memory, linear in the fragment text.
+F = fragments on `main`, M = release commits missing a tag or GitHub Release, A ≤ 3 push attempts. `publish` runs O(A · (F + M)) child processes: refresh 2, reconcile 2 plus about 3 per repair, the bootstrap once in the repository's life (1 `log -G` plus a repair), 1 `ls-files` and 1 `log --diff-filter=A` per fragment, then rm, write, `npm test`, add, commit, diff-tree, update-ref, push, rev-parse, `gh release create`. `npm test` dominates the time. `verdict` runs 2 `git diff` calls, one `git log` and one read per added fragment; no network. `#rollback` runs one `git tag --list` and one networked `git ls-remote --tags origin`, plus one `git tag -d` per local-only tag. `Release.plan` and `notes` are in memory, linear in the fragment text.
 
 ### Invariants
 
@@ -225,7 +230,7 @@ F = fragments on `main`, M = release commits missing a tag or GitHub Release, A 
 11. A pull request never edits, deletes or renames a fragment — the `MDR` filter in `PullRequest#verdict`.
 12. A version never falls — `latestVersion` takes the highest of the stamped version and all tags.
 13. A consumed fragment path never comes back — `PullRequest#verdict`.
-14. The release checks never see a token — the environment `#commit` passes to `CHECKS`.
+14. The release checks' environment holds no token — the environment `#commit` passes to `CHECKS`. The token still sits in the `origin` URL in `.git/config` of the same checkout, as in MVPA.css, so a check that runs `git remote get-url origin` can read it; see `## Risks`.
 15. The release never runs in a developer's checkout — the `GITHUB_ACTIONS` guard in `publish.js`.
 
 ### Alternatives
@@ -288,6 +293,7 @@ F = fragments on `main`, M = release commits missing a tag or GitHub Release, A 
 - A squash-merged pull request titled `Release X.Y.Z` would read as a release commit. MVPA.css has the same gap; out of scope.
 - If `portrait-layout` is squash-merged, this branch must be rebased with `git rebase --onto main <portrait-layout tip> release-on-merge` before its own merge; a plain `git rebase main` replays `portrait-layout`'s commits, because the squash commit has another patch-id. The bootstrap then finds the squash commit. With a merge commit, it finds `648265a`.
 - The `Fragments` check is advisory: `main` has no required checks, and a required check would also block the bot's release push. A broken fragment merged anyway fails every release run, and the check refuses a pull request that edits it. The fix is a direct push to `main` by Etienne, documented in `AGENTS.md`.
+- `npm test` runs in the checkout whose `.git/config` holds the token in the `origin` URL. Only this repository's own tests run there, and the token is the job's short-lived `GITHUB_TOKEN` with `contents: write`.
 - `GITHUB_TOKEN` pushes to an unprotected `main`. Adding protection later needs a bypass for the bot, or the release push fails three times and the run fails loudly.
 - Rejected: public-surface rules, signed tags, a lint step in the release, workflow tests.
 
