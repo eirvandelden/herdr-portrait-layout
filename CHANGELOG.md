@@ -12,7 +12,8 @@ A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section be
 - The `tabs-bottom` mod, cloned from Herdr's `sheet-tabs` mod (0.1.21): plain tabs with rounded bottom corners, no feet and no traffic-light gap, and a "more" button on both sides.
 - The `pane-header` mod, cloned from Herdr's `pane` mod (0.1.21): a header that writes black or white on a full-screen program's own color.
 - The `folder-bar` mod, a renamed copy of `portrait-tree` from Miguel Chitiva Diaz's `herdr-portrait-layout` (commit 8d64419): one column per space with its tabs, panes and agents.
-- The `sheet_margin` and `pane_gaps` options.
+- The `sheet_margin`, `pane_gaps` and `window_strip` options. The window strip keeps the traffic lights off the panes in a window; set it `off` in full screen.
+- A 4 px divider above the bar, so the bar can be dragged to resize.
 - Licences: MIT for the code, Apache-2.0 for every copied file (see `NOTICE`).
 
 ### Notes
