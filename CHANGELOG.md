@@ -10,7 +10,7 @@ A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section be
 
 - The `portrait` layout, in `layouts/portrait.json`: the active tab's panes on top, the tab strip under them, and the bar at the bottom. The bar is 240 px high and resizable from 90 to 800 px, and `cmd-b` hides and shows it.
 - The `tabs-bottom` mod, cloned from Herdr's `sheet-tabs` mod (0.1.21): plain tabs with rounded bottom corners, no feet and no traffic-light gap, and a "more" button on both sides.
-- The `pane-header` mod, cloned from Herdr's `pane` mod (0.1.20): a header that writes black or white on a full-screen program's own color.
+- The `pane-header` mod, cloned from Herdr's `pane` mod (0.1.21): a header that writes black or white on a full-screen program's own color.
 - The `folder-bar` mod, a renamed copy of `portrait-tree` from Miguel Chitiva Diaz's `herdr-portrait-layout` (commit 8d64419): one column per space with its tabs, panes and agents.
 - The `sheet_margin` and `pane_gaps` options.
 - Licences: MIT for the code, Apache-2.0 for every copied file (see `NOTICE`).

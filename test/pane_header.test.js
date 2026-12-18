@@ -74,8 +74,8 @@ test(
   },
 );
 
-test("against pane: mod.json is pane's plus cloned_from pane 0.1.20", { skip: unlessShipped("mods/pane/mod.json") }, () => {
-  const expected = { ...JSON.parse(shipped("mods/pane/mod.json")), cloned_from: { name: "pane", version: "0.1.20" } };
+test("against pane: mod.json is pane's plus cloned_from pane 0.1.21", { skip: unlessShipped("mods/pane/mod.json") }, () => {
+  const expected = { ...JSON.parse(shipped("mods/pane/mod.json")), cloned_from: { name: "pane", version: "0.1.21" } };
 
   assert.deepEqual(JSON.parse(modFile("pane-header", "mod.json")), expected);
 });
