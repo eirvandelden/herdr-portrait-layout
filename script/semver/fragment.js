@@ -34,7 +34,7 @@ export class Fragment {
 
   static #frontOf(text, path) {
     const front = new Map();
-    for (const line of text.split("\n")) {
+    for (const line of text.split("\n").filter((entry) => entry.trim() !== "")) {
       const pair = /^([A-Za-z_]+): *(?:"([^"]*)"|'([^']*)'|([^\s#"'][^\s#]*))$/.exec(line);
       if (!pair) throw new Fragment.Invalid(`${path}: front matter line is not key: value: ${line}`);
       if (pair[1] !== "level") throw new Fragment.Invalid(`${path}: unknown front matter key ${pair[1]}`);
