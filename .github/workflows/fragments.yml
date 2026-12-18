@@ -3,6 +3,8 @@ name: Fragments
 
 on:
   pull_request:
+    # edited fires when a stacked pull request is retargeted to a new base.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -24,4 +26,6 @@ jobs:
         with:
           node-version: 26
       - name: Fail on a broken, edited or re-added fragment
-        run: node script/semver/fragments.js "origin/${{ github.base_ref }}" HEAD
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node script/semver/fragments.js "origin/${BASE_REF}" HEAD
