@@ -220,7 +220,7 @@ No new runtime path. `folder-bar` renders as upstream `portrait-tree`, `tabs-bot
 
 ## Proof
 
-- Panes on top, tab strip under them, bar at the bottom; `herdr-app status` shows no errors → `test/layout.test.js` "against shipped main.json: equals it after the mirror edits", "the root stacks the work column over the bar", "the work column holds work-top, work-body, then tabs"; check: `herdr-app status` and a shot in the live check.
+- Panes on top, tab strip under them, bar at the bottom; `herdr-app status` shows no errors → `test/layout.test.js` "against shipped main.json: equals it after the mirror edits", "the root stacks the work column over the bar", "the work column holds the window strip, work-top, work-body, then tabs"; check: `herdr-app status` and a shot in the live check.
 - Rounded bottom corners, no feet, tab click and +, "more" on both sides → `test/tabs_bottom.test.js` "rounds the active tab at the bottom and draws no feet", "keeps the more button on both sides", "against sheet-tabs: main.js is sheet-tabs after its clone recipe"; check: click a tab, the +, and both "more" buttons with tabs overflowing on both sides in the live check.
 - Three spaces in the bar, arrow markers when narrow, folds kept after a restart → `test/folder_bar.test.js` "every file is upstream's after the header and the folder rename", "the fixture matches SOURCE's blob hashes"; `test/folder_bar_logic.test.js` (ported column-fitting and fold tests); `test/layout.test.js` "the bar shows folder-bar with no props"; check: narrow the window, use the arrows, fold a space, restart, shot.
 - 240 px with fresh state, 90 to 800 px, kept after a restart → `test/layout.test.js` "the bar starts 240 px high within 90 to 800 and the root boundary drags"; check: drag, restart, compare two shots.
@@ -268,5 +268,5 @@ Test setup: `node --test` with a resolve hook that maps `herdr`, `gpui-kit` and 
 
 ## Deviation after delivery
 
-- Mirror edit 12: the root gets `divider: { width: 4, color: "chrome", hover: "accent" }`. With no divider the boundary above the bar has no width and cannot be dragged (Etienne: "i cant resize the vertical height"). herdr-app's documented sidebar layout gives its root a divider. Unverified in a live window.
-- Mirror edit 13: a `window-strip` row (32 px, `window_drag`) first in `work`, and a `window_strip` option (default `on`, `off` hides it). In a window the traffic lights sat over the panes and could not be pressed (Etienne). The plan's "no drag strip" assumed full screen only; the option turns the strip off there. Unverified in a live window.
+- Mirror edit 12: the root gets `divider: { width: 4, color: "chrome", hover: "accent" }`. With no divider the boundary above the bar has no width and cannot be dragged (Etienne: "i cant resize the vertical height"). herdr-app's documented sidebar layout gives its root a divider. Verified at 546752b by the `divider` live check (`layout.resize` stood in for a drag).
+- Mirror edit 13: a `window-strip` row (32 px, `window_drag`) first in `work`, and a `window_strip` option (default `on`, `off` hides it). In a window the traffic lights sat over the panes and could not be pressed (Etienne). The plan's "no drag strip" assumed full screen only; the option turns the strip off there. Verified at 546752b by the `window-strip` live check.
