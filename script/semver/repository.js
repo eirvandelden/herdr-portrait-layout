@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Fragment } from "./fragment.js";
 import { Release } from "./release.js";
 import { Shell } from "./shell.js";
-import { CHANGELOG_PATH, CHECKS, PATHS, VERSION_PATH, changelogText, versionIn, versionSource } from "./stamp.js";
+import { CHANGELOG_PATH, CHECKS, LOCK_PATH, PATHS, VERSION_PATH, changelogText, versionIn, versionSource } from "./stamp.js";
 import { Version } from "./version.js";
 
 const TAGS = "[0-9]*.[0-9]*.[0-9]*";
@@ -176,7 +176,7 @@ export class Repository {
     const tag = release.version.toString();
     if (this.#git("tag", "--list", tag).trim() !== "") throw new Shell.Failed(`tag ${tag} already exists`);
     if (release.consumed().length > 0) this.#git("rm", "-q", "--", ...release.consumed());
-    this.#write(VERSION_PATH, (source) => versionSource(source, release.version));
+    [VERSION_PATH, LOCK_PATH].forEach((path) => this.#write(path, (source) => versionSource(source, release.version)));
     this.#write(CHANGELOG_PATH, (text) => changelogText(text, release));
     const env = { ...process.env };
     delete env.GH_TOKEN;

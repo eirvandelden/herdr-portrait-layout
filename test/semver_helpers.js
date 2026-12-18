@@ -47,6 +47,8 @@ export class GitFixture {
   origin;
   /** @type {string} */
   work;
+  /** @type {number} */
+  clones = 0;
 
   /** @type {(options?: { order?: string[] }) => void} */
   constructor({ order = ["package", "changelog", "other"] } = {}) {
@@ -115,7 +117,8 @@ export class GitFixture {
 
   /** A second clone, to push as another contributor. @type {() => string} */
   otherClone() {
-    const path = join(this.root, "other");
+    this.clones += 1;
+    const path = join(this.root, `other${this.clones}`);
     this.#git(this.root, "clone", "-q", this.origin, path);
     return path;
   }
