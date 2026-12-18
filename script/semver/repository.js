@@ -212,8 +212,8 @@ export class Repository {
 
   #rollback() {
     const tags = this.#git("tag", "--list", TAGS).split("\n").map((line) => line.trim()).filter(Boolean);
-    tags.filter((tag) => this.#git("ls-remote", "--tags", "origin", `refs/tags/${tag}`).trim() === "")
-      .forEach((tag) => this.#git("tag", "-d", tag));
+    const remote = this.#git("ls-remote", "--tags", "origin").split("\n").map((line) => line.split("\t")[1]);
+    tags.filter((tag) => !remote.includes(`refs/tags/${tag}`)).forEach((tag) => this.#git("tag", "-d", tag));
     this.#git("reset", "--hard", `origin/${this.#branch}`);
     return null;
   }

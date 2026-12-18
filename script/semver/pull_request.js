@@ -40,10 +40,11 @@ export class PullRequest {
 
   /** @type {() => Verdict} */
   verdict() {
-    const problems = [...this.#foreignChanges(), ...this.#consumed()];
+    const added = this.#changed("A");
+    const problems = [...this.#foreignChanges(), ...this.#consumed(added)];
     if (problems.length > 0) return new Verdict(problems);
     try {
-      this.#changed("A").forEach((path) => Fragment.read(`${this.#root}/${path}`));
+      added.forEach((path) => Fragment.read(`${this.#root}/${path}`));
       return new Verdict([]);
     } catch (error) {
       if (error instanceof Fragment.Invalid) return new Verdict([error.message]);
@@ -56,8 +57,8 @@ export class PullRequest {
   }
 
   // A stacked branch that replays its released base would bring back a consumed fragment.
-  #consumed() {
-    return this.#changed("A")
+  #consumed(added) {
+    return added
       .filter((path) => this.#git("log", "-n", "1", "--format=%H", this.#base, "--", path).trim() !== "")
       .map((path) => `${path}: a release already consumed this fragment; rebase with git rebase --onto`);
   }
