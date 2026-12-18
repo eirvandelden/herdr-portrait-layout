@@ -1,0 +1,14 @@
+remotes:
+  - git_url: https://github.com/eirvandelden/dotfiles.git
+    ref: main
+    refetch_frequency: 24h
+    configs:
+      - lefthook.yml
+
+# Jobs the shared dotfiles config does not have. Its eslint job already lints staged and pushed JavaScript.
+# `npm test` runs `herdr-app check` on every mod and skips it when herdr-app is missing.
+pre-push:
+  jobs:
+    - name: npm test
+      run: npm test
+      fail_text: "node tests failed. Run: npm test"
