@@ -77,6 +77,7 @@ Each merge to `main` releases the next semantic version `X.Y.Z`, without a `v` p
 - Autonomous delivery without Codex — a fresh Claude critiques the plan and Claude alone reviews the code.
 - Design A, a faithful port with three fixes (bootstrap in `reconcile`, no empty release notes, no import cycle) — the same strategy stays diffable across both repositories. The critique added further listed deviations (see `### Deviations from the Ruby tool`).
 - Add all six terms (Fragment, Level, Release commit, Stamp, Reconcile, Bootstrap) to `GLOSSARY.md` — the tool, the workflows and `AGENTS.md` use each of them.
+- Keep the agreed bootstrap rule (the oldest commit that holds both the version and its section), decided during delivery after `portrait-layout` gained 4831059 and 82cd5f0: with a merge commit, tag `0.1.0` lands on 648265a and misses those fixes; with a squash merge it lands on the squash commit — no reason given.
 
 ## Defaults (chore: chosen without asking)
 
