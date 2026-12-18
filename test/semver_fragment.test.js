@@ -27,6 +27,8 @@ test("reads the level and the sections", () => {
 
 test("a missing level is invalid", () => invalid("---\n\n---\n### Added\n- x\n", "no level"));
 test("an empty front matter with adjacent fences is a missing level", () => invalid("---\n---\n### Added\n- x\n", "no level"));
+test("a level-one or level-two heading inside a section is invalid", () =>
+  invalid("---\nlevel: patch\n---\n### Fixed\n- x\n\n## Notes\n- y\n", "heading above ###"));
 test("an unknown level is invalid with the path", () => invalid("---\nlevel: huge\n---\n### Added\n- x\n", "unknown level"));
 test("a missing front matter is invalid", () => invalid("### Added\n- x\n", "no front matter"));
 test("a front matter line that is not key: value is invalid", () =>

@@ -59,6 +59,9 @@ export class Fragment {
     const pairs = [];
     for (let index = 0; index < rest.length; index += 2) pairs.push([rest[index].trim(), rest[index + 1].trim()]);
     Fragment.#checkHeadings(pairs.map(([heading]) => heading), path);
+    // A ## line would end the version's section in CHANGELOG.md and cut its release notes short.
+    const nested = pairs.find(([, text]) => /^#{1,2} /m.test(text));
+    if (nested) throw new Fragment.Invalid(`${path}: section ${nested[0]} holds a heading above ###`);
     return new Map(pairs);
   }
 
