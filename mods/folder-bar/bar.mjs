@@ -5,9 +5,62 @@ import { createLayout } from "./layout.mjs";
 import { createSharedFolders } from "./shared-folders.mjs";
 import { createSpaceFolds } from "./space-folds.mjs";
 
+// The shared types of folder-bar's modules; the others refer to them as import("./bar.mjs").Name.
+
+/** @typedef {"blocked" | "done" | "working" | "idle"} Status How urgent an agent is, most urgent first. */
 /**
- * @typedef {{ spaces: object[], agents: object[], panes: object[], machines: object[] }} Snapshot
- * @type {(deps: { host: { run: Function, exec: Function, shared: Function, setShared: Function, now?: () => number }, storage: object, folders?: object, folds?: object, layout?: object }) => object}
+ * One folder of a machine's shared folders, as the space-folders mod writes it.
+ * @typedef {{ id: string, name: string, color: string|null, icon: string, path: string, match: string, folded: boolean }} Folder
+ */
+/**
+ * A machine's shared folders: its folders in order, where spaces were dragged (space id to folder id, "" for out
+ * of every folder), and when it was written.
+ * @typedef {{ list: Folder[], of: Record<string, string>, at: number }} FolderData
+ */
+/** @typedef {{ spaces: object[], agents: object[], panes: object[], machines: object[] }} Snapshot */
+/**
+ * One space with its agents, its rank, its place in herdr's order and the key of its group.
+ * @typedef {{ key: string, space: object, agents: object[], rank: number, order: number, groupKey: string|null }} Column
+ */
+/**
+ * A folder with its spaces, or one loose space (folder null); it ranks as its most urgent space.
+ * @typedef {{ key: string, machine: string|null, folder: Folder|null, columns: Column[], order: number, agents: object[], rank: number }} Group
+ */
+/**
+ * One slot of the bar's row: an open column, a space strip or a folder strip. `band` is the folder group the
+ * cell sits under, if any.
+ * @typedef {{ key: string, shape: "column"|"strip", width: number, band: Group|null, item: Column|Group, active: boolean }} Cell
+ */
+/**
+ * What the bar shows for one snapshot: the cells in live-sort order, every group and column by key, the agents in
+ * bar order, and the cells of the peeked key's content (null without a peek).
+ * @typedef {{ cells: Cell[], items: Map<string, Column|Group>, agentOrder: string[], peek: Cell[]|null }} Arrangement
+ */
+/**
+ * What the bar asks of herdr: run a command, run a program (on a machine), and the app-wide shared values.
+ * @typedef {{
+ *   run: (command: string, args: object) => unknown,
+ *   exec: (command: string, args: string[], options?: { on?: string|null }) => Promise<{ stdout: string, stderr?: string, code: number }>,
+ *   shared: (key: string) => any,
+ *   setShared: (key: string, value: any) => void,
+ *   now?: () => number,
+ * }} Host
+ */
+
+/**
+ * @type {(deps: {
+ *   host: Host,
+ *   storage: { getItem: (key: string) => string|null, setItem: (key: string, value: string) => unknown },
+ *   folders?: ReturnType<typeof import("./shared-folders.mjs").createSharedFolders>,
+ *   folds?: ReturnType<typeof import("./space-folds.mjs").createSpaceFolds>,
+ *   layout?: ReturnType<typeof import("./layout.mjs").createLayout>,
+ * }) => {
+ *   view: (snapshot: Snapshot, frozen?: { key: string, order: string[] }) => Arrangement,
+ *   toggle: (key: string) => void,
+ *   drop: (dragged: string, target: string, panes: object[]) => void,
+ *   refresh: (machines: object[]) => Promise<boolean>,
+ *   adopt: (spaces: object[], now: number) => void,
+ * }}
  */
 export function createBar({ host, storage, folders = createSharedFolders(host), folds = createSpaceFolds(storage), layout = createLayout() }) {
   let last = null; // the arrangement and spaces of the last view: what a drop is aimed at

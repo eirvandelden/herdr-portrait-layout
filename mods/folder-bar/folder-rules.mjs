@@ -47,7 +47,7 @@ function deepest(list, score) {
 /**
  * Where a space goes: where it was dragged (or "" for out of every folder), else the folder whose rules reach
  * deepest into the folder it works in. Null when it is in none.
- * @type {(space: object, data: { list: object[], of: object }, panes: object[]) => string|null}
+ * @type {(space: object, data: import("./bar.mjs").FolderData, panes: object[]) => string|null}
  */
 export function folderOf(space, { list, of }, panes) {
   const id = of[localId(space)];
@@ -55,13 +55,13 @@ export function folderOf(space, { list, of }, panes) {
   return deepest(list, (folder) => reach(folder, placeOf(space, panes)));
 }
 
-/** @type {(data: { list: object[], of: object, at: number }, folderId: string) => object} */
+/** @type {(data: import("./bar.mjs").FolderData, folderId: string) => import("./bar.mjs").FolderData} */
 export function toggled(data, folderId) {
   if (!data.list.some((folder) => folder.id === folderId)) return data;
   return { ...data, list: data.list.map((folder) => (folder.id === folderId ? { ...folder, folded: !folder.folded } : folder)) };
 }
 
-/** @type {(data: { list: object[], of: object, at: number }, from: string, to: string) => object} */
+/** @type {(data: import("./bar.mjs").FolderData, from: string, to: string) => import("./bar.mjs").FolderData} */
 export function reordered(data, from, to) {
   const list = [...data.list];
   const i = list.findIndex((folder) => folder.id === from);
@@ -74,7 +74,7 @@ export function reordered(data, from, to) {
 /**
  * A space dropped into a folder, or out of every folder with null: only into a folder that exists. Out of a
  * folder its rules would put it in, it stays out ("").
- * @type {(data: { list: object[], of: object, at: number }, space: object, folderId: string|null, panes: object[]) => object}
+ * @type {(data: import("./bar.mjs").FolderData, space: object, folderId: string|null, panes: object[]) => import("./bar.mjs").FolderData}
  */
 export function placed(data, space, folderId, panes) {
   if (folderId && !data.list.some((folder) => folder.id === folderId)) return data;
@@ -87,7 +87,7 @@ export function placed(data, space, folderId, panes) {
   return same ? data : { ...data, of };
 }
 
-/** The data in a file's text, or null when it is empty or broken. @type {(text: string) => { list: object[], of: object, at: number }|null} */
+/** The data in a file's text, or null when it is empty or broken. @type {(text: string) => import("./bar.mjs").FolderData|null} */
 export function parsed(text) {
   try {
     const data = JSON.parse(text);

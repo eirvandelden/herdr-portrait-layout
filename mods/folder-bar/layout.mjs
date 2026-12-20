@@ -3,12 +3,13 @@
 import { folderOf } from "./folder-rules.mjs";
 import { FOLDED_COL, MIN_COL } from "./logic.mjs";
 
+/** How urgent each status is; a space without agents ranks 0. @type {Record<import("./bar.mjs").Status, number>} */
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 const rankOf = (status) => RANK[status] ?? 0;
 const byUrgency = (a, b) => b.rank - a.rank || a.order - b.order;
 const machineKey = (machine) => machine ?? "";
 
-/** @type {(cells: object[]) => { band: object|null, cells: object[] }[]} */
+/** @type {(cells: import("./bar.mjs").Cell[]) => { band: import("./bar.mjs").Group|null, cells: import("./bar.mjs").Cell[] }[]} */
 export function bandRuns(cells) {
   const runs = [];
   for (const cell of cells) {
@@ -19,7 +20,16 @@ export function bandRuns(cells) {
   return runs;
 }
 
-/** @type {() => { arrange: (input: object) => object, forget: (key: string) => boolean }} */
+/**
+ * @type {() => {
+ *   arrange: (input: import("./bar.mjs").Snapshot & {
+ *     folders: (machine: string|null) => import("./bar.mjs").FolderData,
+ *     spaceFolded: (id: string) => boolean,
+ *     frozen?: { key: string, order: string[] },
+ *   }) => import("./bar.mjs").Arrangement,
+ *   forget: (key: string) => boolean,
+ * }}
+ */
 export function createLayout() {
   // What focus was when the bar first saw it, and the folded items that focus has opened since.
   const seen = { active: undefined, agent: undefined };

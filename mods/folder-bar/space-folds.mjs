@@ -2,7 +2,12 @@
 // any prune can race a space list that is still loading.
 import { isStringArray, readJson, writeJson } from "./logic.mjs";
 
-/** @type {(storage: { getItem: Function, setItem: Function }) => { has: (spaceId: string) => boolean, toggle: (spaceId: string) => void }} */
+/**
+ * @type {(storage: { getItem: (key: string) => string|null, setItem: (key: string, value: string) => unknown }) => {
+ *   has: (spaceId: string) => boolean,
+ *   toggle: (spaceId: string) => void,
+ * }}
+ */
 export function createSpaceFolds(storage) {
   // Plan 1 kept the spaces that focus opened under "peeked"; they were folded before, so they fold again.
   const folded = new Set([...readJson(storage, "folded", [], isStringArray), ...readJson(storage, "peeked", [], isStringArray)]);

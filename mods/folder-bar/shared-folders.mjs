@@ -10,8 +10,8 @@ const NONE = { list: [], of: {}, at: 0 };
 const key = (machine) => machine ?? "";
 
 /**
- * @type {(host: { exec: Function, shared: Function, setShared: Function, now?: () => number }) => {
- *   of: (machine: string|null) => object,
+ * @type {(host: Pick<import("./bar.mjs").Host, "exec" | "shared" | "setShared" | "now">) => {
+ *   of: (machine: string|null) => import("./bar.mjs").FolderData,
  *   refresh: (machines: (string|null)[]) => Promise<boolean>,
  *   toggle: (machine: string|null, folderId: string) => void,
  *   reorder: (machine: string|null, from: string, to: string) => void,
