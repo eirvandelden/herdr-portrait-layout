@@ -503,3 +503,12 @@ Domain skills applied: software-design, glossary, diagrams (Mermaid), object-ori
 - "New space here" does not file the new space in portrait → fixed (Etienne chose `Bar.adopt` from a 1 s timer, never from render; new criterion and test)
 - The new modules go unlinted → fixed (`eslint.config.js` skips only the clones and `logic.mjs`; `AGENTS.md` gotcha; Checks criterion)
 - Some Proof lines cannot prove their criterion → fixed (tests added for peek widths, empty-folder drop in the bar, folder fold from the shared value, and a peeked space's open column)
+
+## Implementation notes
+
+Where the build departs from the design above:
+
+- `Bar.toggle(key)` takes no listing. `Bar.view` remembers its last arrangement, and `toggle` and `drop` read the items from it. `Layout.forget(key)` returns true when the key was a focus opening.
+- `Arrangement` gains `peek`: the cells of the peeked key's content (a folder's spaces in the frozen order, or one open column), or null. `Cell.item` carries `agents`, `rank` and `groupKey`.
+- The render test (`test/folder_bar_render.test.js`) renders `main.js` in node through chainable stubs (`test/stubs/chain.js`) and fires the handlers it registered. It replaces the "stubs extended" line of step 2 and covers a peek opened and closed.
+- Step 3 (the peek spike) and step 12 (live checks) were not run: herdr-app has no pointer command, and a second window could reach Etienne's own. They stay manual, see the delivery report.
