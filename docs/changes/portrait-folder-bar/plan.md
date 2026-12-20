@@ -444,7 +444,7 @@ No conflict with `## Decisions`.
 - Focus opens until it leaves → `test/folder_bar_bar.test.js` "agent focus opens a folded folder until focus leaves, without a write".
 - Peek → `test/folder_bar_peek.test.js` "closes 400 ms after the last region is left" and `test/folder_bar_bar.test.js` "a peek leaves every cell's width and order outside its key unchanged"; live: the step-3 spike and a shot with the layer drawn (hover itself stated as not exercised if no command can move the pointer).
 - Peek stays put → `test/folder_bar_peek.test.js` "keeps its anchor and order while its key stays".
-- Peek a folded space → `test/folder_bar_bar.test.js` "a peeked space key yields its open column".
+- Peek a folded space → `test/folder_bar_layout.test.js` "a peeked space key yields its open column".
 - Peek holds the strip's slot → `test/folder_bar_logic.test.js` "anchorOf is the left edge of the key's slot, after the left marker" and `test/folder_bar_peek.test.js` "peekBox starts at the anchor unless the bar's right edge stops it".
 - Wide peek → `test/folder_bar_bar.test.js` "a peek wider than the bar windows its columns most urgent first".
 - Peek order is frozen → `test/folder_bar_layout.test.js` "a frozen order holds inside the peeked folder".
