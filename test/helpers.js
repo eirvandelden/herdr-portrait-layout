@@ -1,4 +1,4 @@
-// Shared test helpers: this repository's files, herdr-app's shipped files, the upstream fixture, a layout
+// Shared test helpers: this repository's files, herdr-app's shipped files, a layout
 // tree walker, the clone recipe, and the tools the tests run (herdr-app and git).
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 /** @type {string} */
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SHIPPED = join(homedir(), ".config/herdr-app");
-const UPSTREAM = join(ROOT, "test/upstream");
 
 /** @type {(name: string) => object} */
 export function layout(name = "portrait") {
@@ -69,11 +68,6 @@ export function modFile(mod, name) {
 /** @type {(path: string) => string} */
 export function shippedPath(path) {
   return join(SHIPPED, path);
-}
-
-/** @type {(path: string) => string} */
-export function upstreamPath(path) {
-  return join(UPSTREAM, path);
 }
 
 /** @type {(...paths: string[]) => false | string} */
