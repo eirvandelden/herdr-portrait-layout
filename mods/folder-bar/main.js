@@ -107,12 +107,6 @@ export default class PortraitTree extends View {
       if (sp.some((s) => s.id === id)) this.folded.add(id);
       dirty = true;
     }
-    // Spaces that no longer exist (not while the list is empty, and not those of a machine that
-    // is loading or offline: they are just not listed yet).
-    for (const set of [this.folded, this.peeked]) {
-      const kept = pruneSpaceIds(set, sp, machineList);
-      if (kept.length !== set.size) { for (const id of [...set]) if (!kept.includes(id)) set.delete(id); dirty = true; }
-    }
     if (dirty) this.saveFolds();
   }
 
