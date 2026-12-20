@@ -435,7 +435,7 @@ No conflict with `## Decisions`.
 
 - Folders show → `test/folder_bar_bar.test.js` "groups Work, Home and the loose scratch in base order"; live: sandbox shot.
 - Folder fold is shared → `test/folder_bar_bar.test.js` "folding Work writes folded true for that machine only" and "a folder folded in the shared value shows as a folder strip"; live: both directions with `space-folders` linked in the sandbox.
-- Folded folder strip → `test/folder_bar_layout.test.js` "a folded folder is one strip with marks most urgent first, six then +N"; live: shot.
+- Folded folder strip → `test/folder_bar_layout.test.js` "a folded folder is one strip with its agents most urgent first" and `test/folder_bar_render.test.js` "a folded folder strip shows six marks most urgent first, then +N"; live: shot.
 - Live sort of groups → `test/folder_bar_layout.test.js` "a blocked loose space moves to the far left and back".
 - Done before working → `test/folder_bar_layout.test.js` "a done group sorts left of a working group".
 - Sort inside a folder → `test/folder_bar_layout.test.js` "a blocked space moves left inside its folder".
@@ -443,7 +443,7 @@ No conflict with `## Decisions`.
 - No unfold on status → `test/folder_bar_layout.test.js` "a folded group stays folded when its agent turns blocked".
 - Focus opens until it leaves → `test/folder_bar_bar.test.js` "agent focus opens a folded folder until focus leaves, without a write".
 - Peek → `test/folder_bar_peek.test.js` "closes 400 ms after the last region is left" and `test/folder_bar_bar.test.js` "a peek leaves every cell's width and order outside its key unchanged"; live: the step-3 spike and a shot with the layer drawn (hover itself stated as not exercised if no command can move the pointer).
-- Peek stays put → `test/folder_bar_peek.test.js` "keeps its anchor while its key stays".
+- Peek stays put → `test/folder_bar_peek.test.js` "keeps its anchor and order while its key stays".
 - Peek a folded space → `test/folder_bar_bar.test.js` "a peeked space key yields its open column".
 - Peek holds the strip's slot → `test/folder_bar_logic.test.js` "anchorOf is the left edge of the key's slot, after the left marker" and `test/folder_bar_peek.test.js` "peekBox starts at the anchor unless the bar's right edge stops it".
 - Wide peek → `test/folder_bar_bar.test.js` "a peek wider than the bar windows its columns most urgent first".
@@ -454,14 +454,15 @@ No conflict with `## Decisions`.
 - Reorder loose spaces → `test/folder_bar_bar.test.js` "a loose space dropped on a loose space of the same machine moves it".
 - Empty folder → `test/folder_bar_layout.test.js` "an empty folder is a strip" and `test/folder_bar_bar.test.js` "an empty folder takes a dropped space".
 - New space here → `test/folder_bar_bar.test.js` "adopt files the first new space in the marked folder and clears the marker"; live: the menu item in the sandbox.
-- Folder menu → check: live, the menu and its "Edit folder…" dialog opened in the sandbox through the same `openOverlay` call the band uses (no right-click command exists), with a shot of each.
-- Remote machine → `test/folder_bar_shared_folders.test.js` "refresh reads this computer and every ready machine" and `test/folder_bar_layout.test.js` "a remote space sorts into its own machine's folders".
+- Folder menu → `test/folder_bar_render.test.js` "a right-click on a folder band opens the folder menu of space-folders" and "a right-click on a folder strip opens the folder menu of space-folders"; check: live, the menu and its "Edit folder…" dialog opened in the sandbox through the same `openOverlay` call the band uses (no right-click command exists), with a shot of each.
+- A click on a strip unfolds it for good (design decision) → `test/folder_bar_render.test.js` "a click on a folded space strip unfolds it for good", "a click on a folded folder strip unfolds the folder in the shared value" and "a click on a folded space strip inside a peek unfolds that space and the peek stays".
+- Remote machine → `test/folder_bar_shared_folders.test.js` "refresh reads this computer and every ready machine" and `test/folder_bar_layout.test.js` "a remote space sorts into its own machine's folders and a machine without a file is loose".
 - Shared file missing or broken → `test/folder_bar_shared_folders.test.js` "a missing or broken file gives no folders and no write".
 - Folded at start stays folded → `test/folder_bar_layout.test.js` "focus seen first at start opens nothing" and "a first render with no active space, then web active, opens nothing".
 - Fold survives a loading restart → `test/folder_bar_space_folds.test.js` "a fold survives a restart while the spaces are still loading" (fails before the fix); supporting live evidence: 20 sandbox restarts.
 - Checks → check: `npm test`, `npm run lint` (now covering `folder-bar`'s new files), `herdr-app check` through `test/folder_bar.test.js` "herdr-app loads it through a folder link", `test/repository.test.js`.
 - Invariant 1, render writes nothing → `test/folder_bar_bar.test.js` "a render sequence writes nothing".
-- Invariant 2, one key, newer `at` → `test/folder_bar_shared_folders.test.js` "a save writes only its machine with at above the base".
+- Invariant 2, one key, newer `at` → `test/folder_bar_shared_folders.test.js` "a save writes only its machine with at above the base, through a temporary file".
 - Invariant 4, no write without a read this session → `test/folder_bar_shared_folders.test.js` "a fold on a machine whose read failed writes nothing, even with a persisted entry".
 - Invariant 3, refresh keeps newer → `test/folder_bar_shared_folders.test.js` "refresh ignores an equal or older at".
 - Invariant 10, peek fits → `test/folder_bar_peek.test.js` "peekBox keeps the layer inside the bar".
@@ -511,4 +512,8 @@ Where the build departs from the design above:
 - `Bar.toggle(key)` takes no listing. `Bar.view` remembers its last arrangement, and `toggle` and `drop` read the items from it. `Layout.forget(key)` returns true when the key was a focus opening.
 - `Arrangement` gains `peek`: the cells of the peeked key's content (a folder's spaces in the frozen order, or one open column), or null. `Cell.item` carries `agents`, `rank` and `groupKey`.
 - The render test (`test/folder_bar_render.test.js`) renders `main.js` in node through chainable stubs (`test/stubs/chain.js`) and fires the handlers it registered. It replaces the "stubs extended" line of step 2 and covers a peek opened and closed.
+- `Peek.close()` ends a peek at once. `FolderBar.fold` calls it only when the peeked cell itself unfolds; a click on a cell inside the peek keeps the peek open, as in an open column.
+- A strip takes a left press like a header: a press and release on it is its click, and a strip can be dragged onto a band or a space.
+- `logic.mjs` gains `cellWidths(cells, plan)` next to `anchorOf`: the width of each shown cell, which the row, the bands, the peek and `anchorOf` share.
+- `layout.mjs` exports `RANK` (status to rank); `main.js` uses it for the order of a strip's marks and the mark on the ‹ › markers.
 - Step 3 (the peek spike) and step 12 (live checks) were not run: herdr-app has no pointer command, and a second window could reach Etienne's own. They stay manual, see the delivery report.
