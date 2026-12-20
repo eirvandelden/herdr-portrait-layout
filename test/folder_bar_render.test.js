@@ -29,7 +29,8 @@ function install({ data = folderData(), agents = [], spaces = snapshot().spaces 
     theme: () => colors,
     shared: (key) => shared.get(key) ?? null,
     setShared: (key, value) => shared.set(key, value),
-    openOverlay() {},
+    overlays: [],
+    openOverlay: (options) => fake.overlays.push(options),
     setAgentOrder() {},
     settings: () => ({ zoom: 1, dark: true }),
     home: () => "/home/ann",
@@ -201,6 +202,28 @@ test("a folded folder strip shows six marks most urgent first, then +N", async (
   assert.equal(shown.length, 7, "six marks and the +N");
   assert.deepEqual(shown[0].state.children, ["!"], "the blocked mark comes first");
   assert.deepEqual(shown[6].state.children, ["+1"]);
+});
+
+const folderMenu = (id) => ({ mod: "space-folders", kind: "popup", width: 216, height: 180, props: { folderMenu: id, machine: null } });
+
+test("a right-click on a folder band opens the folder menu of space-folders", async () => {
+  const view = await start();
+  draw(view);
+
+  byId("band-folder::fw").state.handlers["on_mouse_down:right"]({}, cx());
+
+  assert.deepEqual(fake.overlays, [folderMenu("fw")]);
+});
+
+test("a right-click on a folder strip opens the folder menu of space-folders", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fh" })) };
+  install({ data });
+  const view = await start();
+  draw(view);
+
+  byId("strip-folder::fh").state.handlers["on_mouse_down:right"]({}, cx());
+
+  assert.deepEqual(fake.overlays, [folderMenu("fh")]);
 });
 
 test("the fold button of a band folds the folder in the shared value", async () => {
