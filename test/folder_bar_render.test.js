@@ -188,6 +188,21 @@ test("a click on a folded space strip inside a peek unfolds that space and the p
   assert.equal(shared.get("space-folders")[""].list[0].folded, true, "Work stays folded");
 });
 
+test("a folded folder strip shows six marks most urgent first, then +N", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  const statuses = ["idle", "working", "done", "idle", "blocked", "working", "done"];
+  install({ data, agents: statuses.map((status, i) => agent(i % 2 ? "api" : "web", status, { address: `a${i}` })) });
+  const view = await start();
+
+  draw(view);
+
+  const [, marks] = byId("strip-folder::fw").state.children;
+  const shown = marks.state.children;
+  assert.equal(shown.length, 7, "six marks and the +N");
+  assert.deepEqual(shown[0].state.children, ["!"], "the blocked mark comes first");
+  assert.deepEqual(shown[6].state.children, ["+1"]);
+});
+
 test("the fold button of a band folds the folder in the shared value", async () => {
   const view = await start();
   draw(view);
