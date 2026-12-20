@@ -1,0 +1,181 @@
+// Renders mods/folder-bar/main.js in node with fake host modules: the sandbox example end to end, from the shared
+// file to the elements drawn, and a peek opened and closed through the handlers the mod registered.
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, test } from "node:test";
+import { FILE_TEXT, agent, fakeStorage, folderData, snapshot } from "./sandbox.js";
+import { element } from "./stubs/chain.js";
+
+const { default: FolderBar } = await import("../mods/folder-bar/main.js");
+
+let clock, shared, files, pending, timers, fake;
+const realNow = Date.now;
+const colors = new Proxy({}, { get: () => "#808080" });
+
+function install({ data = folderData(), agents = [], spaces = snapshot().spaces } = {}) {
+  clock = 1_000_000;
+  shared = new Map();
+  files = { "": FILE_TEXT(data) };
+  pending = [];
+  timers = [];
+  fake = {
+    made: [],
+    element,
+    spaces: () => spaces,
+    machines: () => snapshot().machines,
+    agents: () => agents,
+    panes: () => [],
+    run() {},
+    exec: async (_command, args) => (args[1].includes("cat ") ? { stdout: files[""], code: 0 } : { stdout: "", code: 0 }),
+    theme: () => colors,
+    shared: (key) => shared.get(key) ?? null,
+    setShared: (key, value) => shared.set(key, value),
+    openOverlay() {},
+    setAgentOrder() {},
+    settings: () => ({ zoom: 1, dark: true }),
+    home: () => "/home/ann",
+    terminals: () => [],
+    appHome: () => "/tmp/app-home",
+  };
+  globalThis.fakeHerdr = fake;
+  globalThis.localStorage = fakeStorage();
+  Date.now = () => clock;
+}
+
+beforeEach(() => install());
+afterEach(() => { Date.now = realNow; delete globalThis.fakeHerdr; delete globalThis.localStorage; });
+
+const cx = () => ({
+  timer: { every: (_ms, handler) => timers.push(handler), after: () => {} },
+  spawn: (task) => { pending.push(task(cx())); },
+  notify() {},
+  stop_propagation() {},
+});
+
+async function start() {
+  const view = new FolderBar();
+  view.init({}, cx());
+  timers[1](cx()); // the folders refresh
+  await Promise.all(pending);
+  return view;
+}
+
+function draw(view, width = 1800) {
+  fake.made.length = 0;
+  let root = view.render(cx());
+  root.state.handlers.on_size_change({ width }, cx());
+  fake.made.length = 0;
+  root = view.render(cx());
+  return root;
+}
+
+const byId = (id) => fake.made.find((el) => el.state.id === id);
+const ids = () => fake.made.map((el) => el.state.id).filter(Boolean);
+const at = (prefix) => ids().filter((id) => id.startsWith(prefix));
+
+test("draws the bands, the columns and the loose space in order", async () => {
+  const view = await start();
+
+  draw(view);
+
+  assert.deepEqual(at("band-"), ["band-folder::fw", "band-folder::fh"]);
+  assert.deepEqual(at("head-"), ["head-api", "head-web", "head-nas", "head-scratch"]);
+});
+
+test("a folded folder is a strip and the bar draws no peek until the pointer is on it", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  const view = await start();
+
+  draw(view);
+
+  assert.ok(byId("strip-folder::fw"));
+  assert.equal(byId("peek"), undefined);
+  assert.deepEqual(at("head-"), ["head-nas", "head-scratch"]);
+});
+
+test("hovering a folded strip peeks it open, and it closes 400 ms after the pointer leaves", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  const view = await start();
+  draw(view);
+  const strip = byId("strip-folder::fw");
+
+  strip.state.handlers.on_hover(true, cx());
+  draw(view);
+  assert.ok(byId("peek"));
+  assert.ok(byId("col-api") && byId("col-web"));
+  assert.ok(byId("strip-folder::fw"), "the strip keeps its slot in the bar");
+
+  byId("peek").state.handlers.on_hover(true, cx());
+  strip.state.handlers.on_hover(false, cx());
+  clock += 5000;
+  draw(view);
+  assert.ok(byId("peek"));
+
+  byId("peek").state.handlers.on_hover(false, cx());
+  clock += 399;
+  draw(view);
+  assert.ok(byId("peek"));
+  clock += 1;
+  draw(view);
+  assert.equal(byId("peek"), undefined);
+});
+
+test("the unfold control of the peek unfolds the folder for good", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  const view = await start();
+  draw(view);
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  byId("peek-unfold").state.handlers.on_click({}, cx());
+  draw(view);
+
+  assert.equal(shared.get("space-folders")[""].list[0].folded, false);
+  assert.equal(byId("peek"), undefined);
+  assert.ok(byId("band-folder::fw"));
+});
+
+test("the fold button of a band folds the folder in the shared value", async () => {
+  const view = await start();
+  draw(view);
+
+  byId("fold-folder::fw").state.handlers.on_click({}, cx());
+  draw(view);
+
+  assert.equal(shared.get("space-folders")[""].list[0].folded, true);
+  assert.ok(byId("strip-folder::fw"));
+});
+
+test("a blocked loose space is drawn first", async () => {
+  install({ agents: [agent("scratch", "blocked")] });
+  const view = await start();
+
+  draw(view);
+
+  assert.equal(at("head-")[0], "head-scratch");
+});
+
+test("dropping a header on a band files the space in that folder", async () => {
+  const view = await start();
+  draw(view);
+
+  byId("head-scratch").state.handlers["on_mouse_down:left"]({}, cx());
+  byId("band-folder::fh").state.handlers.on_mouse_move({}, cx());
+  byId("band-folder::fh").state.handlers["on_mouse_up:left"]({}, cx());
+
+  assert.equal(shared.get("space-folders")[""].of.scratch, "fh");
+});
+
+test("a space made by New space here is filed by the adopt timer", async () => {
+  const view = await start();
+  draw(view);
+  shared.set("space-folders.new", { machine: null, id: "fh", before: snapshot().spaces.map((s) => s.id), until: clock + 5000 });
+  fake.spaces = () => [...snapshot().spaces, { ...snapshot().spaces[3], id: "fresh", name: "fresh" }];
+
+  timers[2](cx());
+
+  assert.equal(shared.get("space-folders")[""].of.fresh, "fh");
+  assert.equal(shared.get("space-folders.new"), null);
+});

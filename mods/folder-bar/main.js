@@ -67,6 +67,7 @@ export default class FolderBar extends View {
     this.hovered = null; // strip under the pointer: shows ←|→ instead of its badge
     this.drawn = { cells: [], plan: null }; // the last row, for the anchor of a peek
     this.refreshed = { at: 0, ready: "" };
+    this.refreshFolders(cx);
     // The durations ("12m") age by themselves; with no agent there is nothing to redraw.
     cx.timer.every(30000, (cx) => { if (this.hasAgents) cx.notify(); });
     // The shared folders: read at start, when a machine comes ready, and every 30 s.

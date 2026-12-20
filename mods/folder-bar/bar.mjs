@@ -63,7 +63,7 @@ export function createBar({ host, storage, folders = createSharedFolders(host), 
 
   // The folders of this computer and of every machine that is ready.
   function refresh(machines) {
-    const ready = machines.filter((machine) => machine.layout === "ready").map((machine) => machine.name ?? null);
+    const ready = machines.filter((machine) => machine.layout === "ready").map((machine) => machine.name || null);
     return folders.refresh([...new Set([null, ...ready])]);
   }
 

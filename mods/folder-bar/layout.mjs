@@ -60,7 +60,7 @@ export function createLayout() {
   }
 
   function ready(machines, machine) {
-    const entry = machines.find((candidate) => (candidate?.name ?? null) === machine);
+    const entry = machines.find((candidate) => (candidate?.name || null) === machine);
     return entry ? entry.layout === "ready" : machine === null;
   }
 
