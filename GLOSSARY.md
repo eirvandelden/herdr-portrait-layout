@@ -25,6 +25,5 @@
 - **Space fold** — Etienne's fold of one space, kept in `folder-bar`'s own storage.
 - **Space strip** — a folded space in the bar, 34 px, like a book spine.
 - **Tab strip** — the `tabs` block under the sheet, drawn by `tabs-bottom`. Avoid: tabs bar.
-- **Upstream fixture** — Miguel Chitiva Diaz's `portrait-tree` folder at a pinned commit, kept under `test/upstream/portrait-tree/` with a `SOURCE` file that records the URL, the commit and each file's git blob hash.
 - **Window strip** — the 32 px `window-strip` row first in the work column, a `window_drag` area that keeps the macOS traffic lights over `chrome` and not over the panes. The `window_strip` option hides it (`off`) for full screen. Avoid: title bar, drag bar.
 - **Work column** — the `work` node: the window strip, the sheet margin, the sheet with the active tab's panes, then the tab strip. Every layout of the repository uses the same one.
