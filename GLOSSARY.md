@@ -1,13 +1,30 @@
 # Glossary
 
+- **Arrangement** — what the bar model returns for one render: the cells in live-sort order, the groups and columns by key, and the agent order.
 - **Bar** — the `sidebar` node at the bottom of the `portrait` layout and the `folder-bar` mod it shows. Avoid: panel, footer, status line.
+- **Base order** — per machine (this computer first, then by name), its folders in `list` order, then its loose spaces in herdr's space order; inside a folder, herdr's space order. Live-sort ties keep it.
+- **Cell** — one slot of the bar's row: a column, a space strip or a folder strip. `planColumns` windows cells.
 - **Clone recipe** — the header, renames and hand edits that rebuild a copied file from its source; each clone test applies it and compares.
+- **Column** — an open space in the bar, 290 px or wider.
 - **Feet** — the `foot-left.svg` and `foot-right.svg` pictures that join an active tab to the sheet in herdr-app's `sheet-tabs`. `tabs-bottom` has none.
+- **Focus opening** — a folded folder or space shown open because focus moved into it; kept in memory only, never stored, and folded again when focus leaves.
+- **Folder** — one entry of a machine's `list` in the shared folders.
+- **Folder band** — the 24 px row over an open folder's columns and space strips: icon, name, colour rule, fold button. Avoid: folder header, title bar.
+- **Folder fold** — a folder's `folded` flag in the shared folders; the bar and `space-folders` show the same one.
+- **Folder strip** — a folded or empty folder, 34 px: icon, agent marks most urgent first, name down the spine.
+- **Group** — a folder with its spaces, or one loose space. The live sort moves groups.
+- **Live sort** — groups by rank, high to low, and spaces inside a folder the same way; ties keep the base order. It runs the moment an agent changes its status.
+- **Loose space** — a space that `folderOf` puts in no folder; it sorts as a one-space group.
 - **Mirror edit** — one listed difference between `layouts/portrait.json` and the shipped `main.json` it was cloned from; `test/layout.test.js` applies the list to compare both files.
+- **Peek** — a hovered folded cell drawn open in a layer inside the bar, fixed at its anchor, its space order frozen, closed 400 ms after the pointer leaves. Avoid: popup, overlay, preview.
 - **Program ink** — the black-or-white pane header text that `programInk` mixes against a pane's `program_background`, so the header reads on a full-screen program's own color.
+- **Rank** — how urgent a cell is: blocked 4, done 3, working 2, idle 1; a space without agents and an empty folder rank 0. A group ranks as its most urgent space.
+- **Shared folders** — each machine's `{ list, of, at }` in `~/.config/herdr-space-folders.json`, mirrored in the app-wide shared value `space-folders`; the `space-folders` mod reads and writes the same. Avoid: config, folder store.
 - **Sheet** — the rounded `sheet` row in the `background` color that holds a layout's tab block, on `chrome`, as in herdr-app's `main` layout. Avoid: card, frame.
 - **Sheet margin** — the childless rows `sheet-left-margin`, `sheet-right-margin` and `work-top` that show `chrome` around the sheet; the `sheet_margin` option sets them. Avoid: gutter, padding.
+- **Space fold** — Etienne's fold of one space, kept in `folder-bar`'s own storage.
+- **Space strip** — a folded space in the bar, 34 px, like a book spine.
 - **Tab strip** — the `tabs` block under the sheet, drawn by `tabs-bottom`. Avoid: tabs bar.
-- **Window strip** — the 32 px `window-strip` row first in the work column, a `window_drag` area that keeps the macOS traffic lights over `chrome` and not over the panes. The `window_strip` option hides it (`off`) for full screen. Avoid: title bar, drag bar.
 - **Upstream fixture** — Miguel Chitiva Diaz's `portrait-tree` folder at a pinned commit, kept under `test/upstream/portrait-tree/` with a `SOURCE` file that records the URL, the commit and each file's git blob hash.
+- **Window strip** — the 32 px `window-strip` row first in the work column, a `window_drag` area that keeps the macOS traffic lights over `chrome` and not over the panes. The `window_strip` option hides it (`off`) for full screen. Avoid: title bar, drag bar.
 - **Work column** — the `work` node: the window strip, the sheet margin, the sheet with the active tab's panes, then the tab strip. Every layout of the repository uses the same one.
