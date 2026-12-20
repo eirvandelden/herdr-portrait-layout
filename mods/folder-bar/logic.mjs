@@ -1,4 +1,6 @@
-// Pure helpers of folder-bar (from portrait-tree): no gpui-kit, no herdr, so `node --test` can load them.
+// Pure helpers of folder-bar. Copied from the logic.mjs of portrait-tree in miguelalexanderdiaz/herdr-portrait-layout
+// (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed by plan 2:
+// pruneSpaceIds is gone, and cellWidths and anchorOf are new. No gpui-kit, no herdr, so `node --test` can load them.
 // Blocks between "<shared:...>" markers are copied byte for byte into other mods
 // (tests/shared.test.mjs keeps the copies identical).
 

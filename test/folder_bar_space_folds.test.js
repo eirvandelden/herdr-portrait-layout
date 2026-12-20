@@ -1,28 +1,26 @@
 // Spec of space folds: which spaces Etienne folded survive a restart, even while the spaces are still loading.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import PortraitTree from "../mods/folder-bar/main.js";
+import { createBar } from "../mods/folder-bar/bar.mjs";
 import { createSpaceFolds } from "../mods/folder-bar/space-folds.mjs";
-import { fakeStorage } from "./sandbox.js";
+import { fakeHost, fakeStorage, space } from "./sandbox.js";
 
-const cx = { timer: { every() {} } };
-const local = { name: null, layout: "ready" };
-const loaded = (...ids) => ids.map((id) => ({ id, name: id, active: false }));
-
-function start(storage) {
-  globalThis.localStorage = storage;
-  const view = new PortraitTree();
-  view.init({}, cx);
-  return view;
-}
+const loading = (...names) => ({
+  spaces: names.map((name) => space(name, "/tmp")),
+  agents: [],
+  panes: [],
+  machines: [{ name: null, layout: "ready" }],
+});
 
 test("a fold survives a restart while the spaces are still loading", () => {
   const storage = fakeStorage({ folded: JSON.stringify(["charlie"]) });
+  const host = fakeHost();
 
-  start(storage).reveal([], loaded("alpha", "bravo"), [local]);
-  const restarted = start(storage);
+  createBar({ host, storage }).view(loading("alpha", "bravo"));
+  const restarted = createSpaceFolds(storage);
 
-  assert.deepEqual([...restarted.folded], ["charlie"]);
+  assert.equal(restarted.has("charlie"), true);
+  assert.equal(storage.writes, 0);
 });
 
 test("has reads the folds and the spaces plan 1 kept as peeked", () => {

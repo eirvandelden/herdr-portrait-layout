@@ -1,27 +1,36 @@
 // Folder bar of the portrait layout. Copied from portrait-tree in miguelalexanderdiaz/herdr-portrait-layout
 // (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed:
-// renamed to folder-bar, so its asset paths follow the new folder name.
+// renamed to folder-bar, and rewritten by plan 2: the spaces sit in the folders of the shared folders file,
+// folders and spaces fold into strips, the groups sort by their most urgent agent, and a hover peeks a strip open.
 // Spaces side by side, one column each, with a tree under the space's header:
 // its tabs, and under each tab its panes (agents with their state, plain terminals
-// with their folder). Columns come and go with spaces; a folded space shrinks to
-// a thin strip. Shown in the portrait layouts' bar.
+// with their folder). Columns come and go with spaces. Shown in the portrait layouts' bar.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, agents, panes, run, theme, shared, setShared, openOverlay, setAgentOrder, settings, home, terminals, appHome } from "herdr";
+import { spaces, machines, agents, panes, run, exec, theme, shared, setShared, openOverlay, setAgentOrder, settings, home, terminals, appHome } from "herdr";
 import * as fs from "fs/promises";
 import {
   inkOn, mix, markText, cleanTitle, alpha, duration, tabRows, nameOf, dedupeNames, tilde, basename, dirname,
-  safeStorage, readJson, writeJson, isStringArray, isChangedMap, pruneSpaceIds, pruneChanged,
-  SPINE_H, createSpineStore, MIN_COL, FOLDED_COL, MARKER, WHEEL_STEP, planColumns, wheelStream,
+  safeStorage, readJson, writeJson, isChangedMap, pruneChanged,
+  SPINE_H, createSpineStore, FOLDED_COL, MARKER, WHEEL_STEP, planColumns, wheelStream, cellWidths, anchorOf,
 } from "./logic.mjs";
+import { createBar } from "./bar.mjs";
+import { bandRuns, RANK } from "./layout.mjs";
+import { createPeek, peekBox } from "./peek.mjs";
 
 // Same avatar colors as the shipped spaces list.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 const WORD = { blocked: "needs you", done: "done", working: "working", idle: "idle" };
 // Below this a row drops the state word and keeps only its glyph.
 const WORDY_COL = 320;
+const BAND_H = 24;
+const HEAD_H = 40;
+const REFRESH_MS = 30000;
+// A folder's icon is an image when its source looks like a URL, a website or a file (as the space-folders mod decides).
+const isImage = (s) => /^(https?:\/\/|~|\/)/.test(s) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s);
+const urgent = (agentList) => [...agentList].sort((a, b) => (RANK[b.status] ?? 0) - (RANK[a.status] ?? 0));
+const colorOf = (t, c, fallback) => (typeof c === "string" && c ? (c.startsWith("#") ? c : (MARK[c] ?? t[c] ?? fallback)) : fallback);
 
 // The agent's logo from the app's program table (Claude, Hermes, OpenCode, ...):
 // a one-color glyph tinted like text, or a full-color picture.
@@ -36,26 +45,46 @@ function icon(p, size, color) {
 // (logic.mjs: createSpineStore). Not inside this mod's folder: Herdr reloads a mod
 // whenever its files change.
 
-export default class PortraitTree extends View {
+export default class FolderBar extends View {
   init(_props, cx) {
     this.store = safeStorage(() => localStorage);
-    this.folded = new Set(readJson(this.store, "folded", [], isStringArray));
-    this.peeked = new Set(readJson(this.store, "peeked", [], isStringArray)); // opened by reveal()
+    this.bar = createBar({ host: { run, exec, shared, setShared }, storage: this.store });
+    this.peek = createPeek();
     // Each agent's last state and when it changed; done and idle count as one.
     this.changed = readJson(this.store, "changed", {}, isChangedMap);
     this.width = 0;
-    this.pressed = null; // header index being dragged
-    this.over = null; // header index under the pointer during that drag
+    this.pressed = null; // key of the header or band being dragged
+    this.over = null; // key of the cell under the pointer during that drag
     this.tabPressed = null; // { id, space } of the tab row being dragged
     this.tabOver = null; // id of the tab row under the pointer during that drag
-    this.start = 0; // first column on screen, when they don't all fit
+    this.start = 0; // first cell on screen, when they don't all fit
     this.lastStart = 0;
-    this.lastActive = null; // follow the active space onto the screen when it changes
+    this.peekStart = 0; // first column of a peek wider than the bar
+    this.peekLastStart = 0;
+    this.lastActive = null; // follow the active cell onto the screen when it changes
     this.wheelState = null;
     this.spines = createSpineStore({ fs, root: appHome });
     this.hovered = null; // strip under the pointer: shows ←|→ instead of its badge
+    this.drawn = { cells: [], plan: null }; // the last row, for the anchor of a peek
+    this.refreshed = { at: 0, ready: "" };
     // The durations ("12m") age by themselves; with no agent there is nothing to redraw.
     cx.timer.every(30000, (cx) => { if (this.hasAgents) cx.notify(); });
+    // The shared folders: read at start, when a machine comes ready, and every 30 s.
+    cx.timer.every(2000, (cx) => this.refreshFolders(cx));
+    // A space made by a folder's "New space here" goes in that folder.
+    cx.timer.every(1000, () => { if (shared("space-folders.new")) this.bar.adopt(spaces(), Date.now()); });
+  }
+
+  refreshFolders(cx) {
+    const now = Date.now();
+    const ready = machines().filter((m) => m.layout === "ready").map((m) => m.name ?? "").sort().join("|");
+    if (ready === this.refreshed.ready && now - this.refreshed.at < REFRESH_MS) return;
+    this.refreshed = { at: now, ready };
+    cx.spawn(async (cx) => {
+      const newer = await this.bar.refresh(machines());
+      this.foldersRead = true;
+      if (newer) cx.notify();
+    });
   }
 
   track(list, now) {
@@ -81,44 +110,28 @@ export default class PortraitTree extends View {
     }
   }
 
-  // An agent coming into focus (the bell, the waiting list, a notification,
-  // agent.next) opens its space when it's folded and brings it on screen.
-  // Only a change of focus does it: folding the space you're in keeps it folded,
-  // and what was folded at startup stays folded. A space opened this way folds
-  // again once you move to another space; opening or folding it by hand keeps
-  // it as you left it.
-  reveal(list, sp, machineList) {
-    const a = list.find((x) => x.focused);
-    const key = a?.address ?? null;
-    const changed = this.lastFocus !== undefined && key !== this.lastFocus;
-    this.lastFocus = key;
-    let dirty = false;
-    if (changed && a && this.folded.has(a.space)) {
-      this.folded.delete(a.space);
-      this.peeked.add(a.space);
-      this.lastActive = null; // follow it even if it was already the active space
-      dirty = true;
-    }
-    // Left behind: neither the active space nor the focused agent's.
-    const active = sp.find((s) => s.active)?.id;
-    for (const id of [...this.peeked]) {
-      if (id === active || id === a?.space) continue;
-      this.peeked.delete(id);
-      if (sp.some((s) => s.id === id)) this.folded.add(id);
-      dirty = true;
-    }
-    if (dirty) this.saveFolds();
+  // A fold button or a strip click: a folder's fold goes to the shared folders, a space's to this mod's storage.
+  fold(key, cx) {
+    this.bar.toggle(key);
+    this.peek.close();
+    cx.notify();
   }
 
-  saveFolds() {
-    writeJson(this.store, "folded", [...this.folded]);
-    writeJson(this.store, "peeked", [...this.peeked]);
+  // The pointer on or off a folded cell: it peeks open at once and folds back 400 ms after the pointer has left it.
+  hoverCell(cell, on, cx) {
+    const { cells, plan } = this.drawn;
+    const anchor = plan ? anchorOf({ cells, key: cell.key, plan }) : null;
+    if (anchor === null) return;
+    const order = cell.item.columns ? cell.item.columns.map((c) => c.space.id) : [];
+    this.peekEdge({ key: cell.key, anchor, order }, on, cx);
   }
 
-  fold(id, cx) {
-    this.folded.has(id) ? this.folded.delete(id) : this.folded.add(id);
-    this.peeked.delete(id); // by hand: stays as you left it
-    this.saveFolds();
+  peekEdge(region, on, cx) {
+    const before = this.peek.shown(Date.now())?.key;
+    this.peek.hover(region, on, Date.now());
+    if (region !== "layer" && before !== region.key) { this.peekStart = 0; }
+    const wake = this.peek.wakeIn(Date.now());
+    if (wake !== null) cx.timer.after(wake + 20, (cx) => cx.notify());
     cx.notify();
   }
 
@@ -150,34 +163,75 @@ export default class PortraitTree extends View {
     openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 });
   }
 
-  header(t, s, i, mine, color, sp) {
-    const same = (from) => from !== null && from !== i && (sp[from]?.machine ?? null) === (s.machine ?? null);
-    // The drop line shows on the one header under the pointer, never on a plain press.
-    const target = this.over === i && same(this.pressed);
-    return h_flex().id(`head-${s.id}`).relative().h(40).flex_none().px(10).gap(8).items_center()
+  // Adds the drop handling every cell shares: a header, a band or a strip can be dropped on, and a plain press and
+  // release on the same cell is its click. `hover` also gets the pointer entering and leaving (a strip's peek).
+  dropOn(el, key, { click, hover } = {}) {
+    return el
+      .on_mouse_move((_e, cx) => { if (this.pressed !== null && this.pressed !== key && this.over !== key) { this.over = key; cx.notify(); } })
+      .on_hover((on, cx) => {
+        if (!on && this.over === key) { this.over = null; cx.notify(); }
+        hover?.(on, cx);
+      })
+      .on_mouse_up("left", (_e, cx) => {
+        const from = this.pressed, dropped = this.over === key;
+        this.pressed = null; this.over = null;
+        if (from && from !== key && dropped) this.bar.drop(from, key, panes());
+        else if (from === key) click?.(cx);
+        cx.notify();
+      });
+  }
+
+  // The drop line shows on the cell under the pointer during a drag, never on a plain press.
+  isTarget(key) {
+    return this.pressed !== null && this.pressed !== key && this.over === key;
+  }
+
+  dropLine(t, key) {
+    return div().id(`drop-${key}`).absolute().top(0).bottom(0).left(0).w(2).bg(t.accent);
+  }
+
+  press(key) {
+    return (_e, cx) => { this.pressed = key; this.over = null; cx.notify(); };
+  }
+
+  // The space's colour: its folder's, when the folder has one, else its own.
+  spaceColor(t, s, band, colors) {
+    return colorOf(t, band?.folder?.color, null) ?? colorOf(t, typeof colors[s.id] === "string" ? colors[s.id] : "ansi6", t.accent);
+  }
+
+  // A folder's icon: text (an emoji), the image space-folders fetched for it, else the folder glyph.
+  folderGlyph(folder, size, color) {
+    const source = folder.icon?.trim();
+    if (source && !isImage(source)) return div().size(size).flex_none().flex().items_center().justify_center().text_size(size * 0.8).child(source);
+    const path = source && shared("space-folders.icons")?.[source];
+    if (path) return image(path).size(size).flex_none().rounded(3);
+    return svg("mods/folder-bar/folder.svg").size(size).flex_none().text_color(color);
+  }
+
+  // The folder menu and its edit dialog belong to the space-folders mod.
+  folderMenu(group) {
+    openOverlay({ mod: "space-folders", kind: "popup", width: 216, height: 180, props: { folderMenu: group.folder.id, machine: group.machine } });
+  }
+
+  foldButton(t, key, tip) {
+    return div().id(`fold-${key}`).flex_none().p(2).rounded(4).text_color(t.dim)
+      .hover((el) => el.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .tooltip(tip)
+      .on_click((_e, cx) => { cx.stop_propagation(); this.fold(key, cx); })
+      .child(svg("mods/folder-bar/fold.svg").size(14));
+  }
+
+  header(t, s, key, mine, color) {
+    return this.dropOn(h_flex().id(`head-${s.id}`).relative().h(HEAD_H).flex_none().px(10).gap(8).items_center()
       .border_b(1).border_color(t.border).cursor_pointer()
       .hover((el) => el.bg(t.hover))
       // The dragged header dims once the pointer is over another one.
-      .when(this.pressed === i && this.over !== null && this.over !== i, (el) => el.opacity(0.5))
-      // Drag a header onto another to reorder spaces (within one machine, as the sidebar).
-      .when(target, (el) => el.child(div().id(`drop-${s.id}`).absolute().top(0).bottom(0).w(2).bg(t.accent).when(this.pressed < i, (l) => l.right(0)).when(this.pressed > i, (l) => l.left(0))))
-      .on_mouse_down("left", (_e, cx) => { this.pressed = i; this.over = null; cx.notify(); })
-      .on_mouse_move((_e, cx) => { if (this.over !== i && same(this.pressed)) { this.over = i; cx.notify(); } })
-      .on_hover((on, cx) => { if (!on && this.over === i) { this.over = null; cx.notify(); } })
-      .on_mouse_up("left", (_e, cx) => {
-        const from = this.pressed, dropped = this.over === i;
-        this.pressed = null; this.over = null;
-        if (dropped && same(from)) run("space.move", { id: sp[from].id, index: i + 1 });
-        else if (from === i) run("space.select", { id: s.id });
-        cx.notify();
-      })
+      .when(this.pressed === key && this.over !== null && this.over !== key, (el) => el.opacity(0.5))
+      .when(this.isTarget(key), (el) => el.child(this.dropLine(t, key)))
+      .on_mouse_down("left", this.press(key))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu({ tab: "space", target: { id: s.id } }, 260); })
-      .child(div().id(`fold-${s.id}`).flex_none().p(2).rounded(4).text_color(t.dim)
-        .hover((el) => el.bg(t.hover).text_color(t.foreground))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .tooltip("Fold into a strip")
-        .on_click((_e, cx) => { cx.stop_propagation(); this.fold(s.id, cx); })
-        .child(svg("mods/folder-bar/fold.svg").size(14)))
+      .child(this.foldButton(t, key, "Fold into a strip"))
       // The space's name as the column's title, in the tree's own font one step up,
       // underlined by a 2px rule in the space's color exactly as wide as the name
       // (softened while another space is active), after the space's letter badge.
@@ -198,7 +252,22 @@ export default class PortraitTree extends View {
         .tooltip("New terminal or agent here")
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); this.newMenu(s); })
-        .child(svg("mods/folder-bar/plus.svg").size(13)));
+        .child(svg("mods/folder-bar/plus.svg").size(13))), key, { click: () => run("space.select", { id: s.id }) });
+  }
+
+  // The row over an open folder's cells: its icon, its name, a rule in its colour and a fold button.
+  band(t, group) {
+    const folder = group.folder, key = group.key;
+    const color = colorOf(t, folder.color, t.dim);
+    return this.dropOn(h_flex().id(`band-${key}`).relative().h(BAND_H).w_full().flex_none().px(6).gap(6).items_center().cursor_pointer()
+      .when(this.pressed === key && this.over !== null && this.over !== key, (el) => el.opacity(0.5))
+      .when(this.isTarget(key), (el) => el.child(this.dropLine(t, key)))
+      .on_mouse_down("left", this.press(key))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.folderMenu(group); })
+      .child(this.foldButton(t, key, `Fold ${folder.name}`))
+      .child(this.folderGlyph(folder, 14, color))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(folder.name))
+      .child(div().absolute().left(0).right(0).bottom(0).h(2).bg(folder.color ? alpha(color, 0.8) : t.border)), key);
   }
 
   // The tree lines in front of a row, in a monospace font so the levels line up.
@@ -282,24 +351,30 @@ export default class PortraitTree extends View {
       .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_size(11.5).text_color(t.dim).child(where));
   }
 
-  // Move the row by `by` columns (wheel, trackpad, or a ‹ › marker).
+  // Move the row by `by` cells (wheel, trackpad, or a ‹ › marker).
   shift(by, cx) {
     const next = Math.max(0, Math.min(this.lastStart, this.start + by));
     if (next !== this.start) { this.start = next; cx.notify(); }
   }
 
-  // "‹ 2" / "› 3": how many spaces are off that side, with the most urgent state
-  // among them (needs you, working). Click moves one column that way.
-  marker(t, side, hidden, bySpace) {
-    const top = hidden.flatMap((s) => bySpace.get(s.id) ?? [])
+  shiftPeek(by, cx) {
+    const next = Math.max(0, Math.min(this.peekLastStart, this.peekStart + by));
+    if (next !== this.peekStart) { this.peekStart = next; cx.notify(); }
+  }
+
+  // "‹ 2" / "› 3": how many cells are off that side, with the most urgent state
+  // among them (needs you, working). Click moves one cell that way.
+  marker(t, side, hidden, step) {
+    const top = hidden.flatMap((cell) => cell.item.agents)
       .reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
     const any = hidden.length > 0;
+    const nameOfCell = (cell) => (cell.item.columns ? cell.item.folder?.name : cell.item.space.name);
     return v_flex().id(`more-${side}`).w(MARKER).h_full().flex_none().pt(8).gap(6).items_center()
       .when(side === "left", (el) => el.border_r(1)).when(side === "right", (el) => el.border_l(1)).border_color(t.border)
       .text_size(11).text_color(any ? t.muted : t.border)
       .when(any, (el) => el.cursor_pointer().hover((h) => h.bg(t.hover).text_color(t.foreground))
-        .tooltip(`${hidden.length} more: ${hidden.map((s) => s.name).join(", ")}`)
-        .on_click((_e, cx) => this.shift(side === "left" ? -1 : 1, cx)))
+        .tooltip(`${hidden.length} more: ${hidden.map(nameOfCell).join(", ")}`)
+        .on_click((_e, cx) => step(side === "left" ? -1 : 1, cx)))
       .child(svg(`mods/folder-bar/chevron-${side}.svg`).size(12))
       .when(any, (el) => el.child(div().child(String(hidden.length))))
       .when(top === "blocked" || top === "working", (el) => el.child(this.glyph(t, top)));
@@ -314,31 +389,130 @@ export default class PortraitTree extends View {
     return null;
   }
 
-  // A folded space, like a book spine: its badge on the header line (←|→ while
-  // hovered), one mark per agent, then its name running down the strip.
-  strip(t, s, mine, color, cx) {
-    const over = this.hovered === s.id;
-    const file = this.spine(s.name, cx);
+  // A folded space or folder, like a book spine: its badge or icon on the header line (←|→ while
+  // hovered), one mark per agent most urgent first, then its name running down the strip.
+  strip(c, cell, cx) {
+    const { t } = c;
+    const item = cell.item, folder = Boolean(item.columns);
+    const name = folder ? item.folder.name : item.space.name;
+    const color = folder ? colorOf(t, item.folder.color, t.dim) : this.spaceColor(t, item.space, cell.band, c.colors);
+    const marks = urgent(item.agents);
+    const over = this.hovered === cell.key;
+    const file = this.spine(name, cx);
     const dark = settings().dark; // false on a light theme (not typed in herdr.d.ts)
     const MAX = 6;
-    return v_flex().id(`strip-${s.id}`).w(FOLDED_COL).h_full().flex_none().items_center()
+    return this.dropOn(v_flex().id(`strip-${cell.key}`).relative().w(FOLDED_COL).h_full().flex_none().items_center()
       .border_r(1).border_color(t.border).cursor_pointer()
-      .when(s.active, (el) => el.bg(t.selected))
+      .when(cell.active, (el) => el.bg(t.selected))
       .hover((el) => el.bg(t.hover))
-      .on_hover((on, cx) => { const next = on ? s.id : (this.hovered === s.id ? null : this.hovered); if (next !== this.hovered) { this.hovered = next; cx.notify(); } })
-      .on_click((_e, cx) => this.fold(s.id, cx))
-      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu({ tab: "space", target: { id: s.id } }, 260); })
-      .tooltip(`Expand ${s.name}`)
+      .when(this.isTarget(cell.key), (el) => el.child(this.dropLine(t, cell.key)))
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        if (folder) this.folderMenu(item); else this.menu({ tab: "space", target: { id: item.space.id } }, 260);
+      })
+      .tooltip(`Expand ${name}`)
       // Same height and bottom rule as an open column's header, so the line runs across.
-      .child(h_flex().h(40).w_full().flex_none().items_center().justify_center().border_b(1).border_color(t.border)
+      .child(h_flex().h(HEAD_H).w_full().flex_none().items_center().justify_center().border_b(1).border_color(t.border)
         .child(over
           ? svg("mods/folder-bar/unfold.svg").size(15).text_color(t.foreground)
-          : h_flex().size(18).rounded(5).bg(color).items_center().justify_center().text_size(10.5).font_bold().text_color(inkOn(color)).child([...s.name][0]?.toUpperCase() ?? "?")))
+          : (folder ? this.folderGlyph(item.folder, 18, color)
+            : h_flex().size(18).rounded(5).bg(color).items_center().justify_center().text_size(10.5).font_bold().text_color(inkOn(color)).child([...name][0]?.toUpperCase() ?? "?"))))
       .child(v_flex().pt(10).gap(7).items_center().flex_none()
-        .children(mine.slice(0, MAX).map((a) => this.glyph(t, a.status)))
-        .when(mine.length > MAX, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${mine.length - MAX}`))))
-      .child(div().flex_1().min_h(0).w_full().overflow_hidden().pt(mine.length ? 12 : 8).flex().justify_center()
-        .when(Boolean(file), (el) => el.child(svg(file).w(16).h(SPINE_H).flex_none().text_color(s.active ? markText(color, t.foreground, dark) : t.muted))));
+        .children(marks.slice(0, MAX).map((a) => this.glyph(t, a.status)))
+        .when(marks.length > MAX, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${marks.length - MAX}`))))
+      .child(div().flex_1().min_h(0).w_full().overflow_hidden().pt(marks.length ? 12 : 8).flex().justify_center()
+        .when(Boolean(file), (el) => el.child(svg(file).w(16).h(SPINE_H).flex_none().text_color(cell.active ? markText(color, t.foreground, dark) : t.muted)))),
+    cell.key, {
+      click: (cx) => this.fold(cell.key, cx),
+      hover: (on, cx) => {
+        const next = on ? cell.key : (this.hovered === cell.key ? null : this.hovered);
+        if (next !== this.hovered) { this.hovered = next; cx.notify(); }
+        this.hoverCell(cell, on, cx);
+      },
+    });
+  }
+
+  // An open column: the space's header and the tree of its tabs and panes. `width` is exact: the cells of
+  // a row share the room by cellWidths, so the bands and the peek know where each one lies.
+  column(c, cell, width, last) {
+    const { t } = c;
+    const s = cell.item.space;
+    const color = this.spaceColor(t, s, cell.band, c.colors);
+    const wordy = width >= WORDY_COL;
+    return v_flex().id(`col-${s.id}`).w(width).h_full().flex_none()
+      .when(!last, (el) => el.border_r(1).border_color(t.border))
+      .when(s.active, (el) => el.bg(t.raised))
+      .child(this.header(t, s, cell.key, cell.item.agents, color))
+      // Right-click on the column's empty space: Herdr's general menu (New space, ...).
+      .child(v_flex().id(`list-${s.id}`).flex_1().min_h(0).px(4).py(4).overflow_y_scrollbar()
+        .on_mouse_down("right", () => this.menu({ tab: "global", target: {} }))
+        .children((s.tabs ?? []).flatMap((tab, ti, tabs) => {
+          const lastTab = ti === tabs.length - 1;
+          return [
+            this.tabRow(t, s, tab, lastTab),
+            ...tabRows(c.byTab.get(tab.id) ?? [], c.looseByTab.get(tab.id)).map((row) => {
+              const prefix = (lastTab ? "   " : "│  ") + row.branch;
+              if (row.kind === "agent") return this.agentRow(t, row.agent, prefix, wordy, c.now);
+              const a = row.pane.pane ? c.byPane.get(row.pane.pane) : null;
+              return a ? this.agentRow(t, a, prefix, wordy, c.now) : this.paneRow(t, row.pane, prefix, c.files);
+            }),
+          ];
+        })));
+  }
+
+  // Runs of neighbouring cells: a folder's cells under its band, else the loose cells. When any run
+  // has a band, the others get a blank row of the same height so the headers line up.
+  runs(c, cells, widths, { lastShown, banded, cx }) {
+    const widthOf = (cell) => widths[cells.indexOf(cell)];
+    return bandRuns(cells).map((run) => {
+      const total = run.cells.reduce((sum, cell) => sum + widthOf(cell), 0);
+      return v_flex().id(`run-${run.band?.key ?? run.cells[0].key}`).w(total).h_full().flex_none()
+        .when(Boolean(run.band), (el) => el.child(this.band(c.t, run.band)))
+        .when(!run.band && banded, (el) => el.child(div().h(BAND_H).w_full().flex_none()))
+        .child(h_flex().flex_1().min_h(0).w_full()
+          .children(run.cells.map((cell) => (cell.shape === "column"
+            ? this.column(c, cell, widthOf(cell), cell === lastShown)
+            : this.strip(c, cell, cx)))));
+    });
+  }
+
+  // The peek: the folded cell drawn open in a layer over the bar, from its own slot to the right. Its head is
+  // the strip's head with the unfold control; a folder wider than the bar is windowed like the bar.
+  layer(c, region, arrangement, cx) {
+    const { t } = c;
+    const cells = arrangement.peek;
+    const item = arrangement.items.get(region.key);
+    if (!cells?.length || !item) return null;
+    const zoom = Number(settings().zoom) > 0 ? Number(settings().zoom) : 1;
+    const box = peekBox({ anchor: region.anchor, content: FOLDED_COL + cells.reduce((sum, cell) => sum + cell.width, 0), bar: this.width / zoom });
+    const plan = planColumns({ widths: cells.map((cell) => cell.width), width: (box.width - FOLDED_COL) * zoom, zoom, strip: 0, start: this.peekStart });
+    this.peekStart = plan.start; this.peekLastStart = plan.lastStart;
+    const shown = cells.slice(plan.start, plan.end);
+    const widths = cellWidths(cells, plan);
+    const folder = Boolean(item.columns);
+    const onWheel = (e, cx) => {
+      const dx = e.delta?.x ?? 0, dy = e.delta?.y ?? 0;
+      const axis = Math.abs(dx) > Math.abs(dy) ? "x" : (e.modifiers?.shift ? "y" : null);
+      if (!axis || !(axis === "x" ? dx : dy)) return;
+      this.wheelState = wheelStream(this.wheelState, e, axis, Date.now(), WHEEL_STEP);
+      if (this.wheelState.steps) this.shiftPeek(-this.wheelState.steps, cx);
+    };
+    const head = v_flex().id("peek-head").w(FOLDED_COL).h_full().flex_none().items_center().border_r(1).border_color(t.border)
+      .when(folder || c.banded, (el) => el.child(div().h(BAND_H).w_full().flex_none()))
+      .child(h_flex().id("peek-unfold").h(HEAD_H).w_full().flex_none().items_center().justify_center().border_b(1).border_color(t.border).cursor_pointer()
+        .hover((el) => el.bg(t.hover))
+        .tooltip(`Expand ${folder ? item.folder.name : item.space.name}`)
+        .on_click((_e, cx) => this.fold(region.key, cx))
+        .child(svg("mods/folder-bar/unfold.svg").size(15).text_color(t.foreground)));
+    const lastShown = shown[shown.length - 1];
+    return h_flex().id("peek").absolute().top(0).bottom(0).left(box.left).w(box.width).bg(t.chrome).border_r(1).border_color(t.border)
+      .on_hover((on, cx) => this.peekEdge("layer", on, cx))
+      .on_scroll_wheel(onWheel)
+      .child(head)
+      .when(plan.windowed, (el) => el.child(this.marker(t, "left", cells.slice(0, plan.start), (by, cx) => this.shiftPeek(by, cx))))
+      .child(h_flex().id("peek-cols").flex_1().min_w(0).h_full()
+        .children(this.runs(c, shown, widths.slice(0, shown.length), { lastShown, banded: folder || c.banded, cx })))
+      .when(plan.windowed, (el) => el.child(this.marker(t, "right", cells.slice(plan.end), (by, cx) => this.shiftPeek(by, cx))));
   }
 
   render(cx) {
@@ -347,24 +521,22 @@ export default class PortraitTree extends View {
     const sp = spaces();
     const list = agents();
     this.track(list, now);
-    this.reveal(list, sp, machines());
     const colors = shared("space.colors") ?? {};
 
-    // Agents per space and by pane; a name repeated within a tab is numbered.
+    // A name repeated within a tab is numbered.
     this.hasAgents = list.length > 0;
     const named = list.map((a) => ({ ...a, name: nameOf(a) }));
     const names = dedupeNames(named);
-    const bySpace = new Map(sp.map((s) => [s.id, []]));
     const byPane = new Map();
     for (const a of named) {
       a.name = names.get(a.address) ?? a.name;
-      bySpace.get(a.space)?.push(a);
       if (a.pane) byPane.set(a.pane, a);
     }
     // Every pane per tab, in layout order: agents and plain terminals alike; and the agents
     // without a pane (sub-agents) per tab.
+    const pn = panes();
     const byTab = new Map(), looseByTab = new Map();
-    for (const p of panes()) {
+    for (const p of pn) {
       if (!byTab.has(p.tab)) byTab.set(p.tab, []);
       byTab.get(p.tab).push(p);
     }
@@ -379,56 +551,35 @@ export default class PortraitTree extends View {
     let editors = null;
     const files = () => editors ??= new Map(terminals().filter((x) => x.labels?.["editor.file"]).map((x) => [x.address, x.labels["editor.file"]]));
 
-    // agent.next / agent.prev follow the tree.
-    setAgentOrder(sp.filter((s) => !this.folded.has(s.id)).flatMap((s) => bySpace.get(s.id).map((a) => a.address)));
-    // Spines of spaces that were renamed or closed.
-    if (sp.length && !this.pruned) { this.pruned = true; this.spines.prune(sp.map((s) => s.name)); }
+    // What the bar shows: its cells in live-sort order. A peek only adds the frozen content of its own cell.
+    const region = this.peek.shown(now);
+    const arrangement = this.bar.view({ spaces: sp, agents: named, panes: pn, machines: machines() }, region ? { key: region.key, order: region.order } : undefined);
+    const { cells } = arrangement;
+    // agent.next / agent.prev follow the bar.
+    setAgentOrder(arrangement.agentOrder);
+    // Spines of spaces and folders that were renamed or closed, once the folders are known.
+    if (sp.length && this.foldersRead && !this.pruned) {
+      this.pruned = true;
+      this.spines.prune([...arrangement.items.values()].map((item) => (item.columns ? item.folder?.name : item.space.name)).filter(Boolean));
+    }
 
-    // Columns: open ones MIN_COL or wider (they share what's left), folded ones a
-    // strip. When they don't all fit, only a run of whole columns is shown, with
-    // ‹ › markers for the rest; the wheel, a trackpad swipe or the markers move
-    // the run, and it follows the active space when that changes (planColumns).
+    // Cells: open ones MIN_COL or wider (they share what's left), folded ones a strip. When they don't
+    // all fit, only a run of whole cells is shown, with ‹ › markers for the rest; the wheel, a trackpad
+    // swipe or the markers move the run, and it follows the active cell when that changes (planColumns).
     // The reported size is unzoomed; sizes given to elements are scaled by zoom.
-    const act = sp.findIndex((s) => s.active), actId = sp[act]?.id;
-    const follow = Boolean(actId) && actId !== this.lastActive;
-    const plan = planColumns({ widths: sp.map((s) => (this.folded.has(s.id) ? FOLDED_COL : MIN_COL)), width: this.width,
-      zoom: settings().zoom, active: act, follow, start: this.start });
-    if (plan.windowed && follow) this.lastActive = actId;
+    const act = cells.findIndex((cell) => cell.active), actKey = cells[act]?.key;
+    const follow = Boolean(actKey) && actKey !== this.lastActive;
+    const plan = planColumns({ widths: cells.map((cell) => cell.width), width: this.width, zoom: settings().zoom, active: act, follow, start: this.start });
+    if (plan.windowed && follow) this.lastActive = actKey;
     this.start = plan.start; this.lastStart = plan.lastStart;
+    this.drawn = { cells, plan };
     const { windowed, room, start, end } = plan;
-    const shown = sp.slice(start, end);
+    const shown = cells.slice(start, end);
+    const widths = cellWidths(cells, plan);
+    const banded = shown.some((cell) => cell.band);
+    const c = { t, now, colors, byTab, looseByTab, byPane, files, banded };
 
-    const open = shown.filter((s) => !this.folded.has(s.id)).length;
-    const roomOpen = room - (shown.length - open) * FOLDED_COL;
-    const wordy = open > 0 && roomOpen / open >= WORDY_COL;
-
-    const column = (s, i, gi) => { // i: place on screen, gi: place among all spaces
-      const mine = bySpace.get(s.id) ?? [];
-      const c = typeof colors[s.id] === "string" ? colors[s.id] : "ansi6";
-      const color = c.startsWith("#") ? c : (MARK[c] ?? t[c] ?? t.accent);
-      if (this.folded.has(s.id)) return this.strip(t, s, mine, color, cx);
-      return v_flex().id(`col-${s.id}`).flex_1().min_w(MIN_COL).h_full()
-        .when(i < shown.length - 1, (el) => el.border_r(1).border_color(t.border))
-        .when(s.active, (el) => el.bg(t.raised))
-        .child(this.header(t, s, gi, mine, color, sp))
-        // Right-click on the column's empty space: Herdr's general menu (New space, ...).
-        .child(v_flex().id(`list-${s.id}`).flex_1().min_h(0).px(4).py(4).overflow_y_scrollbar()
-          .on_mouse_down("right", () => this.menu({ tab: "global", target: {} }))
-          .children((s.tabs ?? []).flatMap((tab, ti, tabs) => {
-            const lastTab = ti === tabs.length - 1;
-            return [
-              this.tabRow(t, s, tab, lastTab),
-              ...tabRows(byTab.get(tab.id) ?? [], looseByTab.get(tab.id)).map((row) => {
-                const prefix = (lastTab ? "   " : "│  ") + row.branch;
-                if (row.kind === "agent") return this.agentRow(t, row.agent, prefix, wordy, now);
-                const a = row.pane.pane ? byPane.get(row.pane.pane) : null;
-                return a ? this.agentRow(t, a, prefix, wordy, now) : this.paneRow(t, row.pane, prefix, files);
-              }),
-            ];
-          })));
-    };
-
-    // After the last column, a thin "+" for a new space (as the Spaces list's +).
+    // After the last cell, a thin "+" for a new space (as the Spaces list's +).
     const add = v_flex().id("space-new").w(FOLDED_COL).h_full().flex_none().pt(8).items_center()
       .border_l(1).border_color(t.border).text_color(t.dim).cursor_pointer()
       .hover((el) => el.bg(t.hover).text_color(t.foreground))
@@ -437,13 +588,13 @@ export default class PortraitTree extends View {
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu({ tab: "global", target: {} }); })
       .child(svg("mods/folder-bar/plus.svg").size(14));
 
-    // A thin bar under the columns: where the shown run sits among all spaces.
+    // A thin bar under the cells: where the shown run sits among all cells.
     const track = (el) => el.child(div().h(5).w_full().relative().flex_none().bg(t.border)
       .child(div().absolute().top(0).h(5).rounded(3).bg(t.muted)
-        .left(room * start / sp.length).w(Math.max(12, room * (end - start) / sp.length))));
+        .left(room * start / cells.length).w(Math.max(12, room * (end - start) / cells.length))));
 
-    // Horizontal swipes (or shift + wheel) step through columns; plain vertical
-    // scrolling stays with the column lists. A notch of a mouse wheel is one column.
+    // Horizontal swipes (or shift + wheel) step through cells; plain vertical
+    // scrolling stays with the column lists. A notch of a mouse wheel is one cell.
     const onWheel = (e, cx) => {
       const dx = e.delta?.x ?? 0, dy = e.delta?.y ?? 0;
       const axis = Math.abs(dx) > Math.abs(dy) ? "x" : (e.modifiers?.shift ? "y" : null);
@@ -452,16 +603,22 @@ export default class PortraitTree extends View {
       if (this.wheelState.steps) this.shift(-this.wheelState.steps, cx);
     };
 
-    return h_flex().id("root").size_full().min_w(0).bg(t.chrome)
+    // The wake-up that closes a peek 400 ms after the pointer left it.
+    const wake = this.peek.wakeIn(now);
+    if (wake !== null) cx.timer.after(wake + 20, (cx) => cx.notify());
+    const layer = region ? this.layer(c, region, arrangement, cx) : null;
+
+    return h_flex().id("root").relative().size_full().min_w(0).bg(t.chrome)
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) >= 1) { this.width = size.width; cx.notify(); } })
-      // A drag released outside any row ends without moving anything.
+      // A drag released outside any cell ends without moving anything.
       .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.over = null; this.tabPressed = null; this.tabOver = null; cx.notify(); })
-      .when(windowed, (el) => el.child(this.marker(t, "left", sp.slice(0, start), bySpace)))
+      .when(windowed, (el) => el.child(this.marker(t, "left", cells.slice(0, start), (by, cx) => this.shift(by, cx))))
       .child(v_flex().id("cols-wrap").flex_1().h_full().min_w(0)
         .child(h_flex().id("cols").flex_1().min_h(0).w_full().on_scroll_wheel(onWheel)
-          .children(shown.map((s, i) => column(s, i, start + i))))
+          .children(this.runs(c, shown, widths, { lastShown: shown[shown.length - 1], banded, cx })))
         .when(windowed, track))
-      .when(windowed, (el) => el.child(this.marker(t, "right", sp.slice(end), bySpace)))
-      .child(add);
+      .when(windowed, (el) => el.child(this.marker(t, "right", cells.slice(end), (by, cx) => this.shift(by, cx))))
+      .child(add)
+      .when(Boolean(layer), (el) => el.child(layer));
   }
 }
