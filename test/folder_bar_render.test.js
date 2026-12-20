@@ -137,6 +137,57 @@ test("the unfold control of the peek unfolds the folder for good", async () => {
   assert.ok(byId("band-folder::fw"));
 });
 
+const click = (el) => {
+  el.state.handlers["on_mouse_down:left"]?.({}, cx());
+  el.state.handlers["on_mouse_up:left"]({}, cx());
+};
+const storedFolds = () => JSON.parse(globalThis.localStorage.getItem("folded") ?? "[]");
+
+test("a click on a folded space strip unfolds it for good", async () => {
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["scratch"]) });
+  const view = await start();
+  draw(view);
+
+  click(byId("strip-space:scratch"));
+  draw(view);
+
+  assert.deepEqual(storedFolds(), []);
+  assert.ok(byId("col-scratch"));
+  assert.equal(byId("strip-space:scratch"), undefined);
+});
+
+test("a click on a folded folder strip unfolds the folder in the shared value", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  const view = await start();
+  draw(view);
+
+  click(byId("strip-folder::fw"));
+  draw(view);
+
+  assert.equal(shared.get("space-folders")[""].list[0].folded, false);
+  assert.ok(byId("band-folder::fw"));
+});
+
+test("a click on a folded space strip inside a peek unfolds that space and the peek stays", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["web"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view);
+  byId("peek").state.handlers.on_hover(true, cx());
+
+  click(byId("strip-space:web"));
+  draw(view);
+
+  assert.deepEqual(storedFolds(), []);
+  assert.ok(byId("peek"));
+  assert.ok(byId("col-web"), "web is drawn open inside the peek");
+  assert.equal(shared.get("space-folders")[""].list[0].folded, true, "Work stays folded");
+});
+
 test("the fold button of a band folds the folder in the shared value", async () => {
   const view = await start();
   draw(view);

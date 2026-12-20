@@ -112,9 +112,10 @@ export default class FolderBar extends View {
   }
 
   // A fold button or a strip click: a folder's fold goes to the shared folders, a space's to this mod's storage.
+  // The peek closes when its own cell unfolds; a click on a cell inside it works as in an open column.
   fold(key, cx) {
     this.bar.toggle(key);
-    this.peek.close();
+    if (this.peek.shown(Date.now())?.key === key) this.peek.close();
     cx.notify();
   }
 
@@ -407,6 +408,8 @@ export default class FolderBar extends View {
       .when(cell.active, (el) => el.bg(t.selected))
       .hover((el) => el.bg(t.hover))
       .when(this.isTarget(cell.key), (el) => el.child(this.dropLine(t, cell.key)))
+      // A press and release on the strip is its click: it unfolds for good.
+      .on_mouse_down("left", this.press(cell.key))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
         if (folder) this.folderMenu(item); else this.menu({ tab: "space", target: { id: item.space.id } }, 260);
