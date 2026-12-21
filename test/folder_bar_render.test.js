@@ -770,6 +770,24 @@ test("during a drag, resting on ▼ scrolls the stack one cell down until the dr
   assert.deepEqual(view.scroll.requests, [4], "the drag ended: no further step");
 });
 
+test("leaving ▼ and coming back within 300 ms keeps one scroll step per 300 ms", async () => {
+  const view = await start();
+  drawStack(view);
+  measure(view, { y: 0, viewport: 300 });
+  drawStack(view);
+  byId("head-scratch").state.handlers["on_mouse_down:left"]({}, cx());
+  drawStack(view);
+  const down = byId("more-down");
+  down.state.handlers.on_mouse_move({}, cx());
+  down.state.handlers.on_hover(false, cx());
+  down.state.handlers.on_mouse_move({}, cx());
+  view.scroll.requests.length = 0;
+
+  afters.splice(0).filter(({ ms }) => ms === 300).forEach(({ handler }) => handler(cx()));
+
+  assert.deepEqual(view.scroll.requests, [4], "the first chain ended when the pointer left");
+});
+
 test("with no spaces and no folders the stack shows only New space", async () => {
   install({ data: { list: [], of: {}, at: 10 }, spaces: [] });
   const view = await start();

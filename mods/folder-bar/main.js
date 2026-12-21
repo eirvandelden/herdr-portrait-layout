@@ -649,19 +649,22 @@ export default class FolderBar extends View {
         .tooltip(face.tip)
         .on_click((_e, cx) => { this.scroll.scroll_to_item(target); this.settle(cx); }))
       .on_mouse_move((_e, cx) => this.dragScroll(side, cx))
-      .on_hover((on) => { if (!on && this.dragEdge === side) this.dragEdge = null; })
+      .on_hover((on) => { if (!on && this.dragEdge?.side === side) this.dragEdge = null; })
       .child(div().child(`${up ? "▲" : "▼"}${any ? ` ${face.count}` : ""}`))
       .when(face.glyph !== null, (el) => el.child(this.glyph(t, face.glyph)));
   }
 
   // During a drag, resting on ▲ or ▼ scrolls the stack one cell that way, then again every 300 ms until the
-  // pointer leaves the marker or the drag ends: a folder out of view can still be reached.
+  // pointer leaves the marker or the drag ends: a folder out of view can still be reached. Each rest starts its
+  // own chain; a chain whose rest ended stops at its next step, so only one chain ever scrolls.
   dragScroll(side, cx) {
-    if (this.pressed === null || this.dragEdge === side) return;
-    this.dragEdge = side;
+    if (this.pressed === null || this.dragEdge?.side === side) return;
+    const chain = { side };
+    this.dragEdge = chain;
     const step = (cx) => {
+      if (this.dragEdge !== chain) return;
       const target = side === "up" ? this.edges?.up : this.edges?.down;
-      if (this.pressed === null || this.dragEdge !== side || target === null || target === undefined) { this.dragEdge = null; return; }
+      if (this.pressed === null || target === null || target === undefined) { this.dragEdge = null; return; }
       this.scroll.scroll_to_item(target);
       this.settle(cx);
       cx.notify();
