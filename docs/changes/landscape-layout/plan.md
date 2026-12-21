@@ -38,12 +38,13 @@ A second layout, `landscape`, in this repository. It has the same work column as
 - `folder-bar` draws vertically (the stack) when the shown layout is `landscape`; the layout passes no props:
   - cells top to bottom in live-sort order;
   - an open space as its header and its whole tree;
-  - a folder band as a 24 px row over its open spaces;
+  - a folder band as a 34 px row with the icon and name where a folder strip has them and the fold button at the right; the folder's cells sit indented under it behind a rule in the folder's colour, with a 6 px gap under its last cell (amended after the hand checks);
   - a space strip or folder strip as a 34 px row: badge or icon, up to six marks with `+N`, then the name;
   - the bar scrolls as one list and follows the active space; a peek unfolds where it is and does not scroll the bar;
   - ▲ ▼ edge markers (text glyphs) for cells out of view;
   - "New space" as the last row;
-  - a drop line at the top of the target.
+  - a drop target lit whole during a drag (amended after the hand checks: the first draft had a line at the top);
+  - during a drag, resting on ▲ or ▼ scrolls the stack one cell that way, then again every 300 ms until the pointer leaves the marker or the drag ends (added after the hand checks).
 - Tests for the new layout and the vertical bar; the docs: AGENTS.md, GLOSSARY.md, CHANGELOG.md (or a fragment), README text in AGENTS.md "What this is", NOTICE if a copied file is touched.
 
 ## Out of scope
@@ -65,9 +66,11 @@ A second layout, `landscape`, in this repository. It has the same work column as
 7. With more cells than fit and the bar scrolled down, the top edge shows "▲ 2" with a blocked glyph when one of the two hidden cells needs Etienne. A click on it scrolls up until the nearest hidden cell shows, with its folder band when it is the band's first cell. The bottom edge shows "▼ n" for cells below. The cells of a peeked folder count as one.
 8. When focus moves to a space that is out of view, the bar scrolls until that space shows.
 9. Dragging the divider sets the bar between 200 and 600 px. `layout.toggle:sidebar` (`cmd-b` in Etienne's `keys.json`) hides the bar and shows it again.
-10. Dragging a space header onto a folder band in landscape files the space in that folder, as in portrait. The drop line shows at the top of the target.
+10. Dragging a space header onto a folder band in landscape files the space in that folder, as in portrait. The whole target row lights up while the pointer is on it.
 11. With no spaces and no folders, the bar shows only the "New space" row. An empty folder shows as a folder strip and does not unfold on hover.
 12. Portrait does not change: its bar still draws left to right, and its tests pass unchanged.
+13. An open folder in landscape starts at the same place as a folded one, and its spaces sit indented under it, so no folder reads as nested in another and the strips after a folder do not read as part of it.
+14. During a drag in landscape, resting on ▼ scrolls the stack one cell down every 300 ms until the pointer leaves ▼ or the drag ends; ▲ does the same upwards.
 
 ## Decisions
 
@@ -97,6 +100,9 @@ From this interview:
 - The bar draws the stack when the shown layout is `landscape` (`shared("layout") === "landscape"`), never through a layout prop — herdr-app keys a mod's `localStorage` by mod and props, so a prop would split the space folds; the name over the bar's shape because explicit is clearer: the layout says what it is, with no first-frame guess.
 - The design (layout-name selector, stack path in `main.js` plus a pure `stack.mjs`, `landscape.json` as portrait plus two landscape edits, the terms Landscape, Stack, Entry, Edge marker, Landscape edit) — "agreed" at the design gate.
 - Structure: a stack drawing path in `main.js` beside portrait's untouched one, and a new pure `stack.mjs` for every stack decision — portrait's code barely moves, and the decisions are proven in node.
+- After the hand checks, an open folder in the stack is drawn as "Band aligned with strips": a 34 px band with the icon and name in a folder strip's columns, the fold button at the right, the folder's cells indented behind a rule in its colour and a gap after the group — Etienne's 24 px band looked indented inside the folder above it, and the strips after a folder read as part of it ("i dragged a folder up, and it got indented within another folder").
+- After the hand checks, dropping into a folder was "Only hard in landscape": the whole target row lights up during a drag, and resting on ▲ or ▼ during a drag scrolls the stack — the stack's rows are low, and a folder out of view could not be reached during a drag.
+- The right-click folder menu stays the `space-folders` mod's, as in portrait: "Note it for plan 4" — plan 4 must keep `space-folders` installed or move the menu when it retires `herdr-right-sidebar-layout`.
 
 ## Open questions
 
@@ -178,7 +184,7 @@ The repository is JavaScript with JSDoc `@type` comments; there is no RBS.
 
 ```js
 /** The stack's entries in live-sort order: a folder band before its first cell, each cell, and a peeked folder's band with its cells as one entry.
- * @type {(cells: Cell[], peekKey: string|null) => { key: string, kind: "band"|"cell"|"run", band: Group|null, cells: Cell[] }[]} */
+ * @type {(cells: Cell[], peekKey: string|null) => { key: string, kind: "band"|"cell"|"run", band: Group|null, cells: Cell[], end: boolean }[]} */
 export function stackEntries(cells, peekKey)
 /** The cells wholly out of view above and below, and the entry each edge marker scrolls to: the nearest wholly hidden cell's entry, or its band's entry when it is the band's first cell. A run's cells count as one. An entry not yet measured counts as in view. `overflow` compares the content height with the bar's own height, never with the scroll viewport (which the markers shrink) and never with the offset.
  * @type {(entries: Entry[], heights: Map<string, number>, view: { offset: number, viewport: number, content: number, bar: number }) => { overflow: boolean, above: Cell[], below: Cell[], up: number|null, down: number|null }} */
@@ -198,7 +204,8 @@ export function markerOf(hidden)
 - `stripRow(c, cell, cx)` — a 34 px `h_flex`: badge or folder icon (the unfold glyph while hovered), up to six marks most urgent first with `+N`, then the name (`flex_1().min_w(0)`, truncated); the same `dropOn`, tooltip, click, right-click and peek hover as `strip`.
 - `settle(cx)` — one `cx.timer.after(16)` at a time: reads `this.scroll.offset().y`, `viewport_size().height` and `content_size().height` after layout, and calls `cx.notify()` only when the edges changed.
 - `close()` — releases `this.scroll`.
-- Stack branches: `column` (`w_full()`, natural height, no inner scroll, bottom border; the state word shows when the bar's width divided by zoom is 320 or more, so the decided default keeps it whatever the scrollbar and borders take), `dropLine` (a 2 px line along the top).
+- Stack branches: `column` (`w_full()`, natural height, no inner scroll, bottom border; the state word shows when the bar's width divided by zoom is 320 or more, so the decided default keeps it whatever the scrollbar and borders take), `dropLine` (the whole target row lit: a translucent accent fill and a 1 px accent border).
+- Added after the hand checks and in the review: `stackBand(t, group, peeked)` (the 34 px band), `grouped(t, el, band, end, inset)` (the indent, the rule and the gap), `dragScroll(side, cx)` (the drag scroll, one chain at a time), and `edgeMarker`, `scrollView`, `edgeKeyOf`, `stripActions`, `stripBadge` and `sleepUntilFold`, helpers split out to keep `stack` and `strip` short. `stackEntries` also returns `end`, true on the last entry of an open folder's group and on a peeked run. `stripRow(c, cell)` and `stackEntry(c, entry)` take no `cx`: their handlers receive it.
 - No new asset: the markers are text glyphs.
 
 ### Complexity
@@ -247,7 +254,7 @@ export function markerOf(hidden)
 - `test/folder_bar_stack.test.js` — new: unit tests of `stack.mjs`.
 - `test/folder_bar_render.test.js` — the stack rendered with `shared("layout")` set to `landscape`.
 - `test/stubs/gpui-base.js` — `ScrollHandle = { new: () => fake }`: a fake that records `scroll_to_item` and `release`, and returns a settable offset, viewport and content size.
-- `test/stubs/chain.js` — records every chained call with its arguments (sizes such as `h(34)`, `w_full`, `top`, `overflow_y_scrollbar`, `track_scroll`), so render tests can assert the stack's sizes, its one scroll area and the drop line's place.
+- `test/stubs/chain.js` — records every chained call with its arguments (sizes such as `h(34)`, `w_full`, `top`, `overflow_y_scrollbar`, `track_scroll`), so render tests can assert the stack's sizes, its one scroll area and the drop target's place.
 - `test/repository.test.js` — `EXPECTED_FILES` gets `layouts/landscape.json` and `mods/folder-bar/stack.mjs`; the test "tracks exactly the portrait layout and the three mods" is renamed to name both layouts.
 - `AGENTS.md` (what this is, plan 3 of 4, the stack, the layout-name selector, the props gotcha), `GLOSSARY.md` (new and changed terms), `CHANGELOG.md` or a `changelog.d/` fragment if PR #2 merged first, `NOTICE` (`landscape.json` derives from shipped `main.json` through `portrait.json`), `package.json` description.
 
@@ -285,10 +292,12 @@ export function markerOf(hidden)
 - 7 Scrolled down, "▲ 2" with a blocked glyph; a click scrolls up until the nearest hidden cell shows; "▼ n" below → `test/folder_bar_stack.test.js` "edgesOf counts the cells wholly above and below" and "markerOf shows blocked over working"; `test/folder_bar_render.test.js` "a click on ▲ scrolls to the nearest hidden cell above"; check: hand check.
 - 8 Focus moving to a space out of view scrolls it into view → `test/folder_bar_stack.test.js` "follow targets a new active space once"; `test/folder_bar_render.test.js` "a change of active space asks the scroll handle for its entry".
 - 9 Divider sets 200–600 px; `layout.toggle:sidebar` hides and shows → `test/landscape_layout.test.js` "the bar is 320 px, from 200 to 600"; check: sandbox `herdr-app do layout.toggle '{"id":"sidebar"}'` twice with `herdr-app shot`, divider drag by Etienne's hand.
-- 10 A space header dropped on a folder band files it; the drop line is at the top → `test/folder_bar_render.test.js` "dropping a header on a band in the stack files the space" and "the drop line in the stack runs along the top of the target"; drop rules already proven by `test/folder_bar_bar.test.js`.
+- 10 A space header dropped on a folder band files it; the whole target row lights up → `test/folder_bar_render.test.js` "dropping a header on a band in the stack files the space"; drop rules already proven by `test/folder_bar_bar.test.js`; check: Etienne's hand check in the sandbox.
 - 11 No spaces and no folders: only "New space"; an empty folder is a strip and does not peek → `test/folder_bar_render.test.js` "with no spaces and no folders the stack shows only New space" and "an empty folder in the stack does not peek".
 - Decision "at 320 px agent rows keep their state word" → `test/folder_bar_render.test.js` "a 320 px stack keeps the state word" and "a 200 px stack drops it", both also at zoom 1.25.
 - 12 Portrait does not change → the existing `test/folder_bar_render.test.js` and `test/layout.test.js`, unchanged and green.
+- 13 An open folder starts where a folded one does, and its spaces sit indented under it → `test/folder_bar_render.test.js` "an open folder in the stack is a 34 px row with its icon and name where a folder strip has them" and "a folder's cells in the stack sit indented behind a rule, and its last cell keeps a gap under it"; `test/folder_bar_stack.test.js` "stackEntries marks the last entry of an open folder's group, and a peeked run, as its end"; check: Etienne's hand check in the sandbox.
+- 14 Resting on ▼ during a drag scrolls one cell every 300 ms until the pointer leaves or the drag ends → `test/folder_bar_render.test.js` "during a drag, resting on ▼ scrolls the stack one cell down until the drag ends" and "leaving ▼ and coming back within 300 ms keeps one scroll step per 300 ms"; check: Etienne's hand check in the sandbox.
 - Invariant: child *i* of the scroll area is entry *i*, enforced by `stack` → `test/folder_bar_render.test.js` "the scroll area's children are the stack entries in order".
 - Invariant: markers never depend on the offset or on the viewport they shrink, enforced by `edgesOf` → `test/folder_bar_stack.test.js` "overflow is the same at every offset" and "content between the bar height and the bar height less both markers overflows at every viewport".
 - Invariant: a peeked folder is one entry, enforced by `stackEntries` → `test/folder_bar_stack.test.js` "a peeked folder's band and cells are one entry".
