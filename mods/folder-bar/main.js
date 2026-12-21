@@ -2,12 +2,14 @@
 // (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed:
 // renamed to folder-bar, and rewritten by plan 2: the spaces sit in the folders of the shared folders file,
 // folders and spaces fold into strips, the groups sort by their most urgent agent, and a hover unfolds a strip in place.
+// Plan 3 added the stack: in the landscape layout the same cells are drawn top to bottom in one scroll area
+// (stack.mjs decides what is in view and what to follow); every other layout draws the row.
 // Spaces side by side, one column each, with a tree under the space's header:
 // its tabs, and under each tab its panes (agents with their state, plain terminals
 // with their folder). Columns come and go with spaces. Shown in the portrait layouts' bar.
 
 import { View, div, svg, image } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, machines, agents, panes, run, exec, theme, shared, setShared, openOverlay, setAgentOrder, settings, home, terminals, appHome } from "herdr";
 import * as fs from "fs/promises";
 import {
@@ -18,6 +20,7 @@ import {
 import { createBar } from "./bar.mjs";
 import { bandRuns, peekRegion, RANK } from "./layout.mjs";
 import { createPeek } from "./peek.mjs";
+import { STACK_LAYOUT, stackEntries, edgesOf, markerOf, createFollow } from "./stack.mjs";
 
 // Same avatar colors as the shipped spaces list.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
@@ -26,6 +29,10 @@ const WORD = { blocked: "needs you", done: "done", working: "working", idle: "id
 const WORDY_COL = 320;
 const BAND_H = 24;
 const HEAD_H = 40;
+// The stack's rows: a folded space or folder, and an edge marker.
+const STRIP_H = 34;
+const EDGE_H = 24;
+const STRIP_MARKS = 6;
 const REFRESH_MS = 30000;
 // A folder's icon is an image when its source looks like a URL, a website or a file (as the space-folders mod decides).
 const isImage = (s) => /^(https?:\/\/|~|\/)/.test(s) || /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(s);
@@ -65,6 +72,15 @@ export default class FolderBar extends View {
     this.spines = createSpineStore({ fs, root: appHome });
     this.hovered = null; // strip under the pointer: shows ←|→ instead of its badge
     this.refreshed = { at: 0, ready: "" };
+    // The stack's state: its scroll area, the measured height of each entry (script px) and what it last drew.
+    this.scroll = ScrollHandle.new();
+    this.heights = new Map();
+    this.follow = createFollow();
+    this.height = 0;
+    this.entries = null;
+    this.edgeKey = "";
+    this.settling = false;
+    this.stacked = false;
     this.refreshFolders(cx);
     // The durations ("12m") age by themselves; with no agent there is nothing to redraw.
     cx.timer.every(30000, (cx) => { if (this.hasAgents) cx.notify(); });
@@ -72,6 +88,11 @@ export default class FolderBar extends View {
     cx.timer.every(2000, (cx) => this.refreshFolders(cx));
     // A space made by a folder's "New space here" goes in that folder.
     cx.timer.every(1000, () => { if (shared("space-folders.new")) this.bar.adopt(spaces(), Date.now()); });
+  }
+
+  close() {
+    this.scroll.release();
+    this.scroll = null;
   }
 
   refreshFolders(cx) {
@@ -200,8 +221,10 @@ export default class FolderBar extends View {
     return this.pressed !== null && this.pressed !== key && this.over === key;
   }
 
+  // A line on the target's left edge in the row, along its top in the stack.
   dropLine(t, key) {
-    return div().id(`drop-${key}`).absolute().top(0).bottom(0).left(0).w(2).bg(t.accent);
+    const line = div().id(`drop-${key}`).absolute();
+    return this.stacked ? line.top(0).left(0).right(0).h(2).bg(t.accent) : line.top(0).bottom(0).left(0).w(2).bg(t.accent);
   }
 
   press(key) {
@@ -411,7 +434,7 @@ export default class FolderBar extends View {
     const over = this.hovered === cell.key;
     const file = this.spine(name, cx);
     const dark = settings().dark; // false on a light theme (not typed in herdr.d.ts)
-    const MAX = 6;
+    const MAX = STRIP_MARKS;
     return this.dropOn(v_flex().id(`strip-${cell.key}`).relative().w(FOLDED_COL).h_full().flex_none().items_center()
       .border_r(1).border_color(t.border).cursor_pointer()
       .when(cell.active, (el) => el.bg(t.selected))
@@ -426,16 +449,18 @@ export default class FolderBar extends View {
       .tooltip(`Expand ${name}`)
       // Same height and bottom rule as an open column's header, so the line runs across.
       .child(h_flex().h(HEAD_H).w_full().flex_none().items_center().justify_center().border_b(1).border_color(t.border)
-        .child(over
-          ? svg("mods/folder-bar/unfold.svg").size(15).text_color(t.foreground)
-          : (folder ? this.folderGlyph(item.folder, 18, color)
-            : h_flex().size(18).rounded(5).bg(color).items_center().justify_center().text_size(10.5).font_bold().text_color(inkOn(color)).child([...name][0]?.toUpperCase() ?? "?"))))
+        .child(this.stripBadge(c, cell, over, color)))
       .child(v_flex().pt(10).gap(7).items_center().flex_none()
         .children(marks.slice(0, MAX).map((a) => this.glyph(t, a.status)))
         .when(marks.length > MAX, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${marks.length - MAX}`))))
       .child(div().flex_1().min_h(0).w_full().overflow_hidden().pt(marks.length ? 12 : 8).flex().justify_center()
         .when(Boolean(file), (el) => el.child(svg(file).w(16).h(SPINE_H).flex_none().text_color(cell.active ? markText(color, t.foreground, dark) : t.muted)))),
-    cell.key, {
+    cell.key, this.stripActions(c, cell));
+  }
+
+  // What a strip does when clicked and when the pointer enters or leaves it, in the row and in the stack.
+  stripActions(c, cell) {
+    return {
       click: (cx) => this.fold(cell.key, cx),
       hover: (on, cx) => {
         const next = on ? cell.key : (this.hovered === cell.key ? null : this.hovered);
@@ -443,7 +468,16 @@ export default class FolderBar extends View {
         const region = cell.peeked ? null : peekRegion(c.arrangement, cell.key);
         if (region) this.hoverStrip(region, on, cx);
       },
-    });
+    };
+  }
+
+  // A strip's badge (a space's letter, a folder's icon), or the unfold glyph while the pointer is on it.
+  stripBadge(c, cell, over, color) {
+    const { t } = c, item = cell.item;
+    if (over) return svg("mods/folder-bar/unfold.svg").size(15).text_color(t.foreground);
+    if (item.columns) return this.folderGlyph(item.folder, 18, color);
+    const name = item.space.name;
+    return h_flex().size(18).rounded(5).bg(color).items_center().justify_center().text_size(10.5).font_bold().text_color(inkOn(color)).child([...name][0]?.toUpperCase() ?? "?");
   }
 
   // An open column: the space's header and the tree of its tabs and panes. `width` is exact: the cells of
@@ -455,14 +489,20 @@ export default class FolderBar extends View {
     const color = this.spaceColor(t, s, cell.band, c.colors);
     const wordy = width >= WORDY_COL;
     const peeked = cell.key === c.peekKey;
-    return v_flex().id(`col-${s.id}`).w(width).h_full().flex_none()
-      .when(!last, (el) => el.border_r(1).border_color(t.border))
+    // In the stack a column is as wide as the bar and as tall as its tree; the stack's one scroll area scrolls it.
+    const frame = c.stack
+      ? v_flex().id(`col-${s.id}`).w_full().flex_none().border_b(1).border_color(t.border)
+      : v_flex().id(`col-${s.id}`).w(width).h_full().flex_none().when(!last, (el) => el.border_r(1).border_color(t.border));
+    const list = c.stack
+      ? v_flex().id(`list-${s.id}`).w_full().px(4).py(4)
+      : v_flex().id(`list-${s.id}`).flex_1().min_h(0).px(4).py(4).overflow_y_scrollbar();
+    return frame
       .when(s.active, (el) => el.bg(t.raised))
       .when(peeked, (el) => el.on_hover((on, cx) => this.hoverOpen(cell.key, on, cx))
         .on_window_mouse_move((e, cx) => this.moveOpen(cell.key, e, cx)))
       .child(this.header(t, s, cell.key, cell.item.agents, color, peeked))
       // Right-click on the column's empty space: Herdr's general menu (New space, ...).
-      .child(v_flex().id(`list-${s.id}`).flex_1().min_h(0).px(4).py(4).overflow_y_scrollbar()
+      .child(list
         .on_mouse_down("right", () => this.menu({ tab: "global", target: {} }))
         .children((s.tabs ?? []).flatMap((tab, ti, tabs) => {
           const lastTab = ti === tabs.length - 1;
@@ -496,6 +536,128 @@ export default class FolderBar extends View {
             ? this.column(c, cell, widthOf(cell), cell === lastShown)
             : this.strip(c, cell, cx)))));
     });
+  }
+
+  // A folded space or folder in the stack: a 34 px row with its badge or icon (the unfold glyph while hovered), up to
+  // six agent marks most urgent first with +N, then its name. Click, right-click, tooltip and peek as the strip's.
+  stripRow(c, cell) {
+    const { t } = c;
+    const item = cell.item, folder = Boolean(item.columns);
+    const name = folder ? item.folder.name : item.space.name;
+    const color = folder ? colorOf(t, item.folder.color, t.dim) : this.spaceColor(t, item.space, cell.band, c.colors);
+    const marks = urgent(item.agents);
+    return this.dropOn(h_flex().id(`strip-${cell.key}`).relative().w_full().h(STRIP_H).flex_none().px(10).gap(8).items_center()
+      .border_b(1).border_color(t.border).cursor_pointer()
+      .when(cell.active, (el) => el.bg(t.selected))
+      .hover((el) => el.bg(t.hover))
+      .when(this.isTarget(cell.key), (el) => el.child(this.dropLine(t, cell.key)))
+      .on_mouse_down("left", this.press(cell.key))
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        if (folder) this.folderMenu(item); else this.menu({ tab: "space", target: { id: item.space.id } }, 260);
+      })
+      .tooltip(`Expand ${name}`)
+      .child(h_flex().w(18).flex_none().justify_center().child(this.stripBadge(c, cell, this.hovered === cell.key, color)))
+      .child(h_flex().flex_none().gap(6).items_center()
+        .children(marks.slice(0, STRIP_MARKS).map((a) => this.glyph(t, a.status)))
+        .when(marks.length > STRIP_MARKS, (el) => el.child(div().text_size(10).text_color(t.dim).child(`+${marks.length - STRIP_MARKS}`))))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(cell.active ? t.foreground : t.muted).child(name)),
+    cell.key, this.stripActions(c, cell));
+  }
+
+  // One entry of the stack. A peeked folder's band and cells are one entry, one hover box. Every entry reports its
+  // height (script px: the reported size is in window px) so the edge markers know what is out of view.
+  stackEntry(c, entry) {
+    const { t } = c, zoom = settings().zoom || 1;
+    const cellOf = (cell) => (cell.shape === "column" ? this.column(c, cell, this.width / zoom, true) : this.stripRow(c, cell));
+    const drawn = {
+      band: () => this.band(t, entry.band, false),
+      cell: () => cellOf(entry.cells[0]),
+      run: () => v_flex().id(`run-${entry.band.key}`).w_full().flex_none()
+        .on_hover((on, cx) => this.hoverOpen(entry.band.key, on, cx))
+        .on_window_mouse_move((e, cx) => this.moveOpen(entry.band.key, e, cx))
+        .child(this.band(t, entry.band, true))
+        .children(entry.cells.map(cellOf)),
+    }[entry.kind]();
+    return drawn.on_size_change((size, cx) => { this.heights.set(entry.key, size.height / zoom); this.settle(cx); });
+  }
+
+  // Where the stack's scroll area is, in script px, against the bar's own height.
+  scrollView() {
+    const zoom = settings().zoom || 1;
+    return { offset: this.scroll.offset().y, viewport: this.scroll.viewport_size().height, content: this.scroll.content_size().height, bar: this.height / zoom };
+  }
+
+  edgeKeyOf(edges) {
+    return [edges.overflow, ...edges.above.map((cell) => cell.key), "|", ...edges.below.map((cell) => cell.key)].join(" ");
+  }
+
+  // The scroll offset and the content size are known only after layout, and a scrollbar drag sends no event of its
+  // own: look again 16 ms later, and redraw only when the cells out of view changed.
+  settle(cx) {
+    if (this.settling || !this.scroll) return;
+    this.settling = true;
+    cx.timer.after(16, (cx) => {
+      this.settling = false;
+      if (!this.scroll || !this.entries) return;
+      if (this.edgeKeyOf(edgesOf(this.entries, this.heights, this.scrollView())) !== this.edgeKey) cx.notify();
+    });
+  }
+
+  // "▲ 2" / "▼ 3": how many cells are out of view on that side, with the most urgent state among them. A click
+  // scrolls to the nearest hidden cell, with its band when it opens one. Dim and still when nothing is hidden.
+  edgeMarker(t, side, hidden, target) {
+    const face = markerOf(hidden), any = hidden.length > 0;
+    const up = side === "up";
+    return h_flex().id(`more-${side}`).w_full().h(EDGE_H).flex_none().px(10).gap(6).items_center()
+      .when(up, (el) => el.border_b(1)).when(!up, (el) => el.border_t(1)).border_color(t.border)
+      .text_size(11).text_color(any ? t.muted : t.border)
+      .when(any, (el) => el.cursor_pointer().hover((h) => h.bg(t.hover).text_color(t.foreground))
+        .tooltip(face.tip)
+        .on_click((_e, cx) => { this.scroll.scroll_to_item(target); this.settle(cx); }))
+      .child(div().child(`${up ? "▲" : "▼"}${any ? ` ${face.count}` : ""}`))
+      .when(face.glyph !== null, (el) => el.child(this.glyph(t, face.glyph)));
+  }
+
+  // The stack: the bar's cells top to bottom in one scroll area, then a "New space" row. A new active space is
+  // scrolled into view once; a peek never scrolls.
+  stack(c, cx) {
+    const { t } = c;
+    const entries = stackEntries(c.arrangement.cells, c.peekKey);
+    this.entries = entries;
+    for (const key of [...this.heights.keys()]) if (!entries.some((entry) => entry.key === key)) this.heights.delete(key);
+    const to = this.follow.target(entries, c.arrangement.cells.find((cell) => cell.active)?.key ?? null);
+    if (to !== null) { this.scroll.scroll_to_item(to); this.settle(cx); }
+    const edges = edgesOf(entries, this.heights, this.scrollView());
+    this.edgeKey = this.edgeKeyOf(edges);
+    const add = h_flex().id("space-new").w_full().h(STRIP_H).flex_none().px(10).gap(8).items_center()
+      .text_size(12.5).text_color(t.dim).cursor_pointer()
+      .hover((el) => el.bg(t.hover).text_color(t.foreground))
+      .tooltip("New space")
+      .on_click(() => run("space.new"))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu({ tab: "global", target: {} }); })
+      .child(svg("mods/folder-bar/plus.svg").size(14))
+      .child("New space");
+    this.sleepUntilFold(cx, c.now);
+    return v_flex().id("root").size_full().min_w(0).bg(t.chrome)
+      .on_size_change((size, cx) => {
+        if (Math.abs(size.width - this.width) >= 1 || Math.abs(size.height - this.height) >= 1) { this.width = size.width; this.height = size.height; cx.notify(); }
+      })
+      // A drag released outside any cell ends without moving anything; a scrollbar drag ends here too.
+      .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.over = null; this.tabPressed = null; this.tabOver = null; this.settle(cx); cx.notify(); })
+      .when(edges.overflow, (el) => el.child(this.edgeMarker(t, "up", edges.above, edges.up)))
+      .child(v_flex().id("stack").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(this.scroll)
+        .on_scroll_wheel((_e, cx) => this.settle(cx))
+        .on_hover((_on, cx) => this.settle(cx))
+        .children(entries.map((entry) => this.stackEntry(c, entry)))
+        .child(add))
+      .when(edges.overflow, (el) => el.child(this.edgeMarker(t, "down", edges.below, edges.down)));
+  }
+
+  // The wake-up that folds a peek back 400 ms after the pointer left it.
+  sleepUntilFold(cx, now) {
+    const wake = this.peek.wakeIn(now);
+    if (wake !== null) cx.timer.after(wake + 20, (cx) => cx.notify());
   }
 
   // A peek that just opened shifts the run as little as needed to show the whole unfolded cell, its left edge
@@ -557,6 +719,14 @@ export default class FolderBar extends View {
       this.spines.prune([...arrangement.items.values()].map((item) => (item.columns ? item.folder?.name : item.space.name)).filter(Boolean));
     }
 
+    // The landscape layout draws the stack, every other layout the row. The layout's own name decides: the bar takes
+    // no prop, so both layouts share its storage.
+    this.stacked = shared("layout") === STACK_LAYOUT;
+    if (this.stacked) {
+      const peekKey = cells.some((cell) => cell.peeked) ? region.key : null;
+      return this.stack({ t, now, colors, byTab, looseByTab, byPane, files, arrangement, peekKey, stack: true }, cx);
+    }
+
     // Cells: open ones MIN_COL or wider (they share what's left), folded ones a strip. When they don't
     // all fit, only a run of whole cells is shown, with ‹ › markers for the rest; the wheel, a trackpad
     // swipe or the markers move the run, and it follows the active cell when that changes and a peek when it
@@ -600,8 +770,7 @@ export default class FolderBar extends View {
     };
 
     // The wake-up that folds a peek back 400 ms after the pointer left it.
-    const wake = this.peek.wakeIn(now);
-    if (wake !== null) cx.timer.after(wake + 20, (cx) => cx.notify());
+    this.sleepUntilFold(cx, now);
 
     return h_flex().id("root").size_full().min_w(0).bg(t.chrome)
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) >= 1) { this.width = size.width; cx.notify(); } })

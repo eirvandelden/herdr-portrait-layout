@@ -7,7 +7,7 @@ import { element } from "./stubs/chain.js";
 
 const { default: FolderBar } = await import("../mods/folder-bar/main.js");
 
-let clock, shared, files, pending, timers, fake;
+let clock, shared, files, pending, timers, fake, afters, notified;
 const realNow = Date.now;
 const colors = new Proxy({}, { get: () => "#808080" });
 
@@ -17,8 +17,11 @@ function install({ data = folderData(), agents = [], spaces = snapshot().spaces 
   files = { "": FILE_TEXT(data) };
   pending = [];
   timers = [];
+  afters = [];
+  notified = 0;
   fake = {
     made: [],
+    scrolls: [],
     element,
     spaces: () => spaces,
     machines: () => snapshot().machines,
@@ -46,9 +49,9 @@ beforeEach(() => install());
 afterEach(() => { Date.now = realNow; delete globalThis.fakeHerdr; delete globalThis.localStorage; });
 
 const cx = () => ({
-  timer: { every: (_ms, handler) => timers.push(handler), after: () => {} },
+  timer: { every: (_ms, handler) => timers.push(handler), after: (ms, handler) => afters.push({ ms, handler }) },
   spawn: (task) => { pending.push(task(cx())); },
-  notify() {},
+  notify() { notified += 1; },
   stop_propagation() {},
 });
 
@@ -443,4 +446,335 @@ test("a space made by New space here is filed by the adopt timer", async () => {
 
   assert.equal(shared.get("space-folders")[""].of.fresh, "fh");
   assert.equal(shared.get("space-folders.new"), null);
+});
+
+// The stack: the same bar in the landscape layout, drawn top to bottom in one scroll area.
+const LANDSCAPE = "landscape";
+const stackIds = () => byId("stack").state.children.map((el) => el.state.id);
+const called = (el, name) => el.state.calls.filter(([method]) => method === name).map(([, args]) => args);
+const textOf = (el) => (typeof el === "string" ? [el] : (el?.state?.children ?? []).flatMap(textOf));
+const settleAll = () => afters.splice(0).forEach(({ handler }) => handler(cx()));
+
+function drawStack(view, { width = 320, height = 400, zoom = 1 } = {}) {
+  shared.set("layout", LANDSCAPE);
+  fake.settings = () => ({ zoom, dark: true });
+  fake.made.length = 0;
+  let root = view.render(cx());
+  root.state.handlers.on_size_change({ width: width * zoom, height: height * zoom }, cx());
+  fake.made.length = 0;
+  root = view.render(cx());
+  return root;
+}
+
+// Feeds every entry of the stack the same measured height (window px) and the handle what a layout would give it.
+function measure(view, { each = 100, y = 0, viewport = 300, content = 700, zoom = 1 } = {}) {
+  for (const id of stackIds().filter((id) => id !== "space-new")) byId(id).state.handlers.on_size_change({ width: 320, height: each * zoom }, cx());
+  Object.assign(view.scroll, { y, viewport: { width: 320, height: viewport }, content: { width: 320, height: content } });
+  settleAll();
+}
+
+const stripMark = (el) => (textOf(el).includes("!") ? "blocked" : called(el, "spin").length ? "working" : "other");
+
+test("in landscape the bar stacks its cells top to bottom, most urgent first", async () => {
+  install({ agents: [agent("scratch", "blocked")] });
+  const view = await start();
+
+  drawStack(view);
+
+  assert.deepEqual(stackIds(), ["col-scratch", "band-folder::fw", "col-api", "col-web", "band-folder::fh", "col-nas", "space-new"]);
+});
+
+test("a group whose agent turns blocked moves to the top of the stack", async () => {
+  const agents = [agent("scratch", "working")];
+  install({ agents });
+  const view = await start();
+  drawStack(view);
+  assert.equal(stackIds()[0], "col-scratch");
+
+  agents.push(agent("nas", "blocked"));
+  drawStack(view);
+
+  assert.deepEqual(stackIds().slice(0, 3), ["band-folder::fh", "col-nas", "col-scratch"]);
+});
+
+test("an open space in the stack shows its tabs, panes and agents at full height in one scroll area", async () => {
+  install({ agents: [agent("api", "working", { tab: "tab-api", pane: "p1", name: "claude" })] });
+  fake.panes = () => [{ pane: "p1", tab: "tab-api", terminal: "t1" }];
+  const view = await start();
+
+  drawStack(view);
+
+  assert.deepEqual(at("head-"), ["head-api", "head-web", "head-nas", "head-scratch"]);
+  assert.ok(byId("tab-tab-api") && byId("ag-p1"));
+  assert.deepEqual(fake.made.filter((el) => called(el, "overflow_y_scrollbar").length).map((el) => el.state.id), ["stack"]);
+  assert.equal(called(byId("stack"), "track_scroll")[0][0], view.scroll);
+  assert.ok(called(byId("col-api"), "w_full").length && !called(byId("col-api"), "h_full").length);
+});
+
+test("the scroll area's children are the stack entries in order", async () => {
+  const view = await start();
+
+  drawStack(view);
+
+  assert.deepEqual(stackIds(), ["band-folder::fw", "col-api", "col-web", "band-folder::fh", "col-nas", "col-scratch", "space-new"]);
+});
+
+test("a folded space in the stack is a 34 px row: badge, marks most urgent first, +N, name", async () => {
+  const statuses = ["working", "blocked", "working", "working", "working", "working", "working", "working"];
+  install({ agents: statuses.map((status, i) => agent("nas", status, { address: `n${i}` })) });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+
+  drawStack(view);
+
+  const row = byId("strip-space:nas");
+  assert.deepEqual(called(row, "h"), [[34]]);
+  const [badge, marks, name] = row.state.children;
+  assert.deepEqual(textOf(badge), ["N"]);
+  assert.deepEqual(marks.state.children.slice(0, 6).map(stripMark), ["blocked", "working", "working", "working", "working", "working"]);
+  assert.deepEqual(textOf(marks).filter((text) => text.startsWith("+")), ["+2"]);
+  assert.deepEqual(textOf(name), ["nas"]);
+  assert.ok(called(name, "truncate").length);
+});
+
+test("a click on a strip row unfolds it for good", async () => {
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  drawStack(view);
+  const row = byId("strip-space:nas").state.handlers;
+
+  row["on_mouse_down:left"]({}, cx());
+  row["on_mouse_up:left"]({}, cx());
+  drawStack(view);
+
+  assert.equal(byId("strip-space:nas"), undefined);
+  assert.ok(byId("col-nas"));
+  assert.deepEqual(JSON.parse(globalThis.localStorage.getItem("folded")), []);
+});
+
+test("a space folded in the stack is folded in a new row copy with the same storage", async () => {
+  const view = await start();
+  drawStack(view);
+
+  byId("fold-space:nas").state.handlers.on_click({}, cx());
+  const portrait = await start();
+  shared.set("layout", "portrait");
+  draw(portrait);
+
+  assert.ok(byId("strip-space:nas"));
+});
+
+test("a space folded in the row is folded in a new stack copy", async () => {
+  const row = await start();
+  draw(row);
+  byId("fold-space:nas").state.handlers.on_click({}, cx());
+
+  const stacked = await start();
+  drawStack(stacked);
+
+  assert.ok(byId("strip-space:nas"));
+  assert.equal(byId("col-nas"), undefined);
+});
+
+test("the fold button of a band in the stack folds the folder in the shared value", async () => {
+  const view = await start();
+  drawStack(view);
+
+  byId("fold-folder::fw").state.handlers.on_click({}, cx());
+
+  const work = shared.get("space-folders")[""].list.find((folder) => folder.id === "fw");
+  assert.equal(work.folded, true);
+  drawStack(view);
+  assert.ok(byId("strip-folder::fw"));
+});
+
+test("a peek in the stack unfolds the row in place and folds back", async () => {
+  install({ data: foldedData("fw") });
+  const view = await start();
+  drawStack(view);
+  assert.deepEqual(stackIds().slice(0, 2), ["strip-folder::fw", "band-folder::fh"]);
+
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  drawStack(view);
+  assert.deepEqual(stackIds().slice(0, 2), ["run-folder::fw", "band-folder::fh"], "the rows under it move down");
+  assert.deepEqual(byId("run-folder::fw").state.children.map((el) => el.state.id), ["band-folder::fw", "col-api", "col-web"]);
+
+  byId("run-folder::fw").state.handlers.on_hover(true, cx());
+  byId("run-folder::fw").state.handlers.on_hover(false, cx());
+  clock += 399;
+  drawStack(view);
+  assert.ok(byId("run-folder::fw"));
+  clock += 400;
+  drawStack(view);
+  assert.ok(byId("strip-folder::fw"));
+});
+
+test("a peek in the stack writes nothing and asks for no scroll", async () => {
+  install({ data: foldedData("fw") });
+  const writes = [];
+  const exec = fake.exec;
+  fake.exec = (command, args, options) => { if (!args[1].includes("cat ")) writes.push(args); return exec(command, args, options); };
+  const view = await start();
+  drawStack(view);
+  const [before, requests] = [globalThis.localStorage.writes, view.scroll.requests.length];
+
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  drawStack(view);
+  byId("run-folder::fw").state.handlers.on_hover(false, cx());
+  clock += 400;
+  drawStack(view);
+
+  assert.equal(globalThis.localStorage.writes, before);
+  assert.deepEqual(writes, []);
+  assert.equal(view.scroll.requests.length, requests);
+});
+
+test("a click on ▲ scrolls to the nearest hidden cell above", async () => {
+  install({ agents: [agent("api", "blocked")] });
+  const view = await start();
+  drawStack(view);
+  measure(view, { y: 350 });
+
+  drawStack(view);
+
+  const up = byId("more-up");
+  assert.ok(textOf(up).includes("▲ 2") && textOf(up).includes("!"), "two hidden cells, one needs Etienne");
+  up.state.handlers.on_click({}, cx());
+  assert.equal(view.scroll.requests.at(-1), 2, "web: the nearest wholly hidden cell");
+});
+
+test("▲ steps to the band when the nearest hidden cell opens its folder, and ▼ counts the cells below", async () => {
+  const view = await start();
+  drawStack(view);
+  measure(view, { y: 200, viewport: 100 });
+
+  drawStack(view);
+
+  byId("more-up").state.handlers.on_click({}, cx());
+  assert.equal(view.scroll.requests.at(-1), 0, "api is the first cell of Work: its band shows with it");
+  assert.ok(textOf(byId("more-down")).includes("▼ 2"));
+  byId("more-down").state.handlers.on_click({}, cx());
+  assert.equal(view.scroll.requests.at(-1), 4);
+});
+
+test("the stack divides measured sizes by zoom", async () => {
+  install({ agents: [agent("api", "blocked")] });
+  const view = await start();
+  drawStack(view, { zoom: 1.25 });
+  measure(view, { y: 350, zoom: 1.25 });
+
+  drawStack(view, { zoom: 1.25 });
+
+  assert.ok(textOf(byId("more-up")).includes("▲ 2"));
+  assert.deepEqual(textOf(byId("more-down")).filter((text) => text.startsWith("▼")), ["▼"], "nothing hidden below: no count");
+});
+
+test("the markers redraw only when the cells out of view change", async () => {
+  const view = await start();
+  drawStack(view);
+  measure(view, { y: 350 });
+  drawStack(view);
+  notified = 0;
+
+  settleAll();
+  view.scroll.y = 0;
+  byId("stack").state.handlers.on_scroll_wheel({}, cx());
+  settleAll();
+  assert.equal(notified, 1, "the scroll moved the hidden cells");
+
+  drawStack(view);
+  byId("stack").state.handlers.on_scroll_wheel({}, cx());
+  settleAll();
+  assert.equal(notified, 1, "nothing moved");
+});
+
+test("a change of active space asks the scroll handle for its entry", async () => {
+  const spaces = snapshot().spaces.map((space) => ({ ...space, active: space.id === "api" }));
+  install({ spaces });
+  const view = await start();
+  drawStack(view);
+  assert.deepEqual(view.scroll.requests, [1]);
+
+  drawStack(view);
+  assert.deepEqual(view.scroll.requests, [1], "an unchanged active space is not asked again");
+  fake.spaces = () => spaces.map((space) => ({ ...space, active: space.id === "scratch" }));
+  drawStack(view);
+  assert.deepEqual(view.scroll.requests, [1, 5]);
+});
+
+test("dropping a header on a band in the stack files the space", async () => {
+  const view = await start();
+  drawStack(view);
+
+  byId("head-nas").state.handlers["on_mouse_down:left"]({}, cx());
+  byId("band-folder::fw").state.handlers.on_mouse_move({}, cx());
+  drawStack(view);
+  const line = byId("drop-folder::fw");
+  byId("band-folder::fw").state.handlers["on_mouse_up:left"]({}, cx());
+
+  assert.deepEqual(["top", "left", "right"].map((side) => called(line, side)[0]), [[0], [0], [0]]);
+  assert.deepEqual(called(line, "h"), [[2]]);
+  assert.ok(Object.values(shared.get("space-folders")[""].of).includes("fw"));
+});
+
+test("with no spaces and no folders the stack shows only New space", async () => {
+  install({ data: { list: [], of: {}, at: 10 }, spaces: [] });
+  const view = await start();
+
+  drawStack(view);
+
+  assert.deepEqual(stackIds(), ["space-new"]);
+  assert.ok(textOf(byId("space-new")).includes("New space"));
+});
+
+test("an empty folder in the stack does not peek", async () => {
+  install({ spaces: [] });
+  const view = await start();
+  drawStack(view);
+  assert.deepEqual(stackIds().slice(0, 2), ["strip-folder::fw", "strip-folder::fh"]);
+
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  drawStack(view);
+
+  assert.deepEqual(stackIds().slice(0, 2), ["strip-folder::fw", "strip-folder::fh"]);
+});
+
+const wordy = () => fake.made.some((el) => el.state.children.includes("needs you"));
+const withAgent = () => {
+  install({ agents: [agent("api", "blocked", { tab: "tab-api", pane: "p1", name: "claude" })] });
+  fake.panes = () => [{ pane: "p1", tab: "tab-api", terminal: "t1" }];
+};
+
+test("a 320 px stack keeps the state word", async () => {
+  for (const zoom of [1, 1.25]) {
+    withAgent();
+    const view = await start();
+
+    drawStack(view, { width: 320, zoom });
+
+    assert.equal(wordy(), true, `zoom ${zoom}`);
+  }
+});
+
+test("a 200 px stack drops it", async () => {
+  for (const zoom of [1, 1.25]) {
+    withAgent();
+    const view = await start();
+
+    drawStack(view, { width: 200, zoom });
+
+    assert.equal(wordy(), false, `zoom ${zoom}`);
+  }
+});
+
+test("portrait draws no stack element and the bar releases its scroll handle when it closes", async () => {
+  const view = await start();
+
+  draw(view);
+
+  assert.equal(byId("stack"), undefined);
+  assert.equal(fake.made.some((el) => called(el, "track_scroll").length > 0), false);
+  assert.equal(fake.scrolls.length, 1);
+  view.close();
+  assert.equal(fake.scrolls[0].released, true);
 });
