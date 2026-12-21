@@ -136,6 +136,7 @@ From the plan critique (round 1):
 From the hand check (2026-12-21):
 
 - Peek by unfolding in place while hovered, folding back 400 ms after the pointer leaves — the layer inside the bar let hover and clicks through to the cells beneath; Etienne: "peeking works better by temporarily unfolding and folding back". This replaces "as a peek over the bar" and "the rest of the bar never moves" for the peek.
+- Accept the gap for "Folder fold is shared" and "New space here": both rest on their node tests, with no live check — each writes Etienne's real `~/.config/herdr-space-folders.json`, and the second hand check showed no write to it; Etienne chose to check them later in the real window.
 
 ## Open questions
 
@@ -440,7 +441,7 @@ No conflict with `## Decisions`.
 ## Proof
 
 - Folders show → `test/folder_bar_bar.test.js` "groups Work, Home and the loose scratch in base order"; live: sandbox shot.
-- Folder fold is shared → `test/folder_bar_bar.test.js` "folding Work writes folded true for that machine only" and "a folder folded in the shared value shows as a folder strip"; live: both directions with `space-folders` linked in the sandbox.
+- Folder fold is shared → `test/folder_bar_bar.test.js` "folding Work writes folded true for that machine only" and "a folder folded in the shared value shows as a folder strip"; live: not run, gap accepted by Etienne (Decisions, hand check).
 - Folded folder strip → `test/folder_bar_layout.test.js` "a folded folder is one strip with its agents most urgent first" and `test/folder_bar_render.test.js` "a folded folder strip shows six marks most urgent first, then +N"; live: shot.
 - Live sort of groups → `test/folder_bar_layout.test.js` "a blocked loose space moves to the far left and back".
 - Done before working → `test/folder_bar_layout.test.js` "a done group sorts left of a working group".
@@ -460,7 +461,7 @@ No conflict with `## Decisions`.
 - Reorder folders → `test/folder_bar_bar.test.js` "a band dropped on a band reorders the folders".
 - Reorder loose spaces → `test/folder_bar_bar.test.js` "a loose space dropped on a loose space of the same machine moves it".
 - Empty folder → `test/folder_bar_layout.test.js` "an empty folder is a strip" and `test/folder_bar_bar.test.js` "an empty folder takes a dropped space".
-- New space here → `test/folder_bar_bar.test.js` "adopt files the first new space in the marked folder and clears the marker"; live: the menu item in the sandbox.
+- New space here → `test/folder_bar_bar.test.js` "adopt files the first new space in the marked folder and clears the marker"; live: not run, gap accepted by Etienne (Decisions, hand check).
 - Folder menu → `test/folder_bar_render.test.js` "a right-click on a folder band opens the folder menu of space-folders" and "a right-click on a folder strip opens the folder menu of space-folders"; check: live, the menu and its "Edit folder…" dialog opened in the sandbox through the same `openOverlay` call the band uses (no right-click command exists), with a shot of each.
 - A click on a strip unfolds it for good (design decision) → `test/folder_bar_render.test.js` "a click on a folded space strip unfolds it for good", "a click on a folded folder strip unfolds the folder in the shared value" and "a click on a folded space strip inside a peek unfolds that space and the peek stays".
 - Remote machine → `test/folder_bar_shared_folders.test.js` "refresh reads this computer and every ready machine" and `test/folder_bar_layout.test.js` "a remote space sorts into its own machine's folders and a machine without a file is loose".
@@ -525,6 +526,6 @@ Where the build departs from the design above:
 - A strip takes a left press like a header: a press and release on it is its click, and a strip can be dragged onto a band or a space.
 - `logic.mjs` gains `cellWidths(cells, plan)` next to `anchorOf`: the width of each shown cell, which the row, the bands, the peek and `anchorOf` share.
 - `layout.mjs` exports `RANK` (status to rank); `main.js` uses it for the order of a strip's marks and the mark on the ‹ › markers.
-- Step 3 (the peek spike) and step 12 (live checks) were not run: herdr-app has no pointer command, and a second window could reach Etienne's own. They stay manual, see the delivery report.
+- Step 3 (the peek spike) was not run as a spike; Etienne's hand checks replaced it and led to the in-place peek. Step 12 ran in a sandbox window with the real `HOME` and a checksum guard on the shared file: folders show, focus opening, folded at start and 20 restarts by script; the peek and the folder menu with its dialog by Etienne's hand. "Folder fold is shared" and "New space here" did not run live (gap accepted, see Decisions). Spine names do not draw in a sandbox under `/private/tmp`, because `fs/promises` writes only under `~/.config/herdr-app`.
 - After Etienne's hand check (2026-12-21) the peek unfolds in place, and the layer is gone: `layer()`, the peek head and its unfold control, `peekBox`, `Peek.place` and its hover guard, `anchorOf`, `this.drawn`, `Arrangement.peek` and the wide-peek window. The notes above on `Arrangement.peek`, the hover guard and `anchorOf` describe the layer and no longer hold. `Cell` gains `peeked`, `bar.mjs` gains the `Frozen` typedef, `layout.mjs` gains `peekRegion`, `Peek` gains `hoverOpen`, and `FolderBar.showPeek` moves a windowed run onto a peek that opens.
 - Fold-back by pointer tracking (review round 3): the unfolded cell, a folder's run or a space's column, gets `on_window_mouse_move` and `FolderBar.moveOpen` reports to `Peek.hoverOpen` whether the pointer is inside its box. Any report from the unfolded cell, on or off, counts the strip as left; a report off it starts the 400 ms fold-back, a report on it cancels it, and only a report starts it, never the clock alone, so a peek under a still pointer never folds and reopens in a loop. `agentOrderOf` takes the agents of each hover-unfolded cell, so a peeked folder's agents follow its frozen space order.
