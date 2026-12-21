@@ -11,7 +11,7 @@
 - **Feet** — the `foot-left.svg` and `foot-right.svg` pictures that join an active tab to the sheet in herdr-app's `sheet-tabs`. `tabs-bottom` has none.
 - **Focus opening** — a folded folder or space shown open because focus moved into it; kept in memory only, never stored, and folded again when focus leaves.
 - **Folder** — one item of a machine's `list` in the shared folders.
-- **Folder band** — the 24 px row over an open folder's columns and space strips: icon, name, colour rule, fold button. Avoid: folder header, title bar.
+- **Folder band** — the row over an open folder's columns and space strips. In the row it is 24 px: fold button, icon, name, colour rule. In the stack it is 34 px, with the icon and name where a folder strip has them and the fold button at the right; the folder's cells sit indented under it behind a rule in its colour. Avoid: folder header, title bar.
 - **Folder fold** — a folder's `folded` flag in the shared folders; the bar and `space-folders` show the same one.
 - **Folder strip** — a folded or empty folder, 34 px: icon, agent marks most urgent first, name down the spine; in the stack, a 34 px row with the name written across.
 - **Group** — a folder with its spaces, or one loose space. The live sort moves groups.
