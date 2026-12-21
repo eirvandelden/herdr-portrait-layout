@@ -305,7 +305,7 @@ export default class FolderBar extends View {
       .when(this.isTarget(key), (el) => el.child(this.dropLine(t, key)))
       .on_mouse_down("left", this.press(key))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.folderMenu(group); })
-      .child(h_flex().w(18).flex_none().justify_center().child(this.folderGlyph(folder, 14, color)))
+      .child(h_flex().w(18).flex_none().justify_center().child(this.folderGlyph(folder, 18, color)))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_semibold().text_color(t.muted).child(folder.name))
       .child(this.foldButton(t, key, peeked ? `Expand ${folder.name}` : `Fold ${folder.name}`, peeked)), key);
   }

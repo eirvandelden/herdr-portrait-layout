@@ -727,6 +727,7 @@ test("an open folder in the stack is a 34 px row with its icon and name where a 
   assert.deepEqual(called(band, "h"), [[34]]);
   assert.deepEqual(called(band, "px"), called(strip, "px"), "the same left edge");
   assert.deepEqual(called(band.state.children[0], "w"), [[18]], "the icon in the strip's 18 px column");
+  assert.deepEqual(called(band.state.children[0].state.children[0], "size"), called(strip.state.children[0].state.children[0], "size"), "an icon as large as the strip's");
   assert.ok(textOf(band.state.children[1]).includes("Work"));
   assert.equal(band.state.children.at(-1).state.id, "fold-folder::fw", "the fold button at the right");
 });
