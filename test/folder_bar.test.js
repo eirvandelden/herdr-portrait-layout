@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { modFile, linkedModCheck, unlessHerdrApp } from "./helpers.js";
 
 const HEADER =
-  "// Folder bar of the portrait layout. Copied from portrait-tree in miguelalexanderdiaz/herdr-portrait-layout\n" +
+  "// Folder bar of both layouts. Copied from portrait-tree in miguelalexanderdiaz/herdr-portrait-layout\n" +
   "// (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed:\n" +
   "// renamed to folder-bar, and rewritten by plan 2:";
 

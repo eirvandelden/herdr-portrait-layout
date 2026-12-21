@@ -1,4 +1,4 @@
-// Folder bar of the portrait layout. Copied from portrait-tree in miguelalexanderdiaz/herdr-portrait-layout
+// Folder bar of both layouts. Copied from portrait-tree in miguelalexanderdiaz/herdr-portrait-layout
 // (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed:
 // renamed to folder-bar, and rewritten by plan 2: the spaces sit in the folders of the shared folders file,
 // folders and spaces fold into strips, the groups sort by their most urgent agent, and a hover unfolds a strip in place.
@@ -6,7 +6,7 @@
 // (stack.mjs decides what is in view and what to follow); every other layout draws the row.
 // Spaces side by side, one column each, with a tree under the space's header:
 // its tabs, and under each tab its panes (agents with their state, plain terminals
-// with their folder). Columns come and go with spaces. Shown in the portrait layouts' bar.
+// with their folder). Columns come and go with spaces. Shown in the bar of both layouts.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
