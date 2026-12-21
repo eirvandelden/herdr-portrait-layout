@@ -717,6 +717,37 @@ test("dropping a header on a band in the stack files the space", async () => {
   assert.ok(Object.values(shared.get("space-folders")[""].of).includes("fw"));
 });
 
+test("an open folder in the stack is a 34 px row with its icon and name where a folder strip has them", async () => {
+  install({ data: foldedData("fh") });
+  const view = await start();
+
+  drawStack(view);
+
+  const band = byId("band-folder::fw"), strip = byId("strip-folder::fh");
+  assert.deepEqual(called(band, "h"), [[34]]);
+  assert.deepEqual(called(band, "px"), called(strip, "px"), "the same left edge");
+  assert.deepEqual(called(band.state.children[0], "w"), [[18]], "the icon in the strip's 18 px column");
+  assert.ok(textOf(band.state.children[1]).includes("Work"));
+  assert.equal(band.state.children.at(-1).state.id, "fold-folder::fw", "the fold button at the right");
+});
+
+test("a folder's cells in the stack sit indented behind a rule, and its last cell keeps a gap under it", async () => {
+  install({ spaces: snapshot().spaces.map((space) => ({ ...space, active: space.id === "scratch" })) });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["web"]) });
+  const view = await start();
+
+  drawStack(view);
+
+  const api = byId("col-api"), web = byId("strip-space:web"), scratch = byId("col-scratch");
+  assert.deepEqual(called(api, "pl"), [[14]]);
+  assert.deepEqual(called(web, "pl"), [[24]], "a strip row keeps its own 10 px inside the indent");
+  assert.deepEqual(called(api, "pb"), [], "not the group's last cell");
+  assert.deepEqual(called(web, "pb"), [[6]], "the group's last cell");
+  assert.deepEqual(called(scratch, "pl"), [], "a loose space is not indented");
+  const rule = api.state.children.at(-1);
+  assert.deepEqual([called(rule, "absolute").length, called(rule, "w")[0]], [1, [2]]);
+});
+
 test("with no spaces and no folders the stack shows only New space", async () => {
   install({ data: { list: [], of: {}, at: 10 }, spaces: [] });
   const view = await start();

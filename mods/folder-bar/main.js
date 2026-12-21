@@ -32,6 +32,8 @@ const HEAD_H = 40;
 // The stack's rows: a folded space or folder, and an edge marker.
 const STRIP_H = 34;
 const EDGE_H = 24;
+const GROUP_INDENT = 14; // how far a folder's cells sit in under its band in the stack
+const GROUP_GAP = 6; // the gap under a folder's last cell in the stack
 const STRIP_MARKS = 6;
 const REFRESH_MS = 30000;
 // A folder's icon is an image when its source looks like a URL, a website or a file (as the space-folders mod decides).
@@ -291,6 +293,29 @@ export default class FolderBar extends View {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => { cx.stop_propagation(); this.newMenu(s); })
         .child(svg("mods/folder-bar/plus.svg").size(13))), key, { click: () => run("space.select", { id: s.id }) });
+  }
+
+  // An open folder in the stack: a 34 px row with its icon and name in the columns of a folder strip and its fold
+  // button at the right, so an open folder starts where a folded one does.
+  stackBand(t, group, peeked) {
+    const folder = group.folder, key = group.key;
+    const color = colorOf(t, folder.color, t.dim);
+    return this.dropOn(h_flex().id(`band-${key}`).relative().w_full().h(STRIP_H).flex_none().px(10).gap(8).items_center().cursor_pointer()
+      .when(this.pressed === key && this.over !== null && this.over !== key, (el) => el.opacity(0.5))
+      .when(this.isTarget(key), (el) => el.child(this.dropLine(t, key)))
+      .on_mouse_down("left", this.press(key))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.folderMenu(group); })
+      .child(h_flex().w(18).flex_none().justify_center().child(this.folderGlyph(folder, 14, color)))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).font_semibold().text_color(t.muted).child(folder.name))
+      .child(this.foldButton(t, key, peeked ? `Expand ${folder.name}` : `Fold ${folder.name}`, peeked)), key);
+  }
+
+  // A cell of an open folder in the stack sits in under its band, behind a rule in the folder's colour. The group's
+  // last cell keeps a gap under it, so what follows does not read as part of the folder.
+  grouped(t, el, band, end, inset) {
+    const color = colorOf(t, band.folder.color, t.dim);
+    return el.relative().pl(inset).when(end, (cell) => cell.pb(GROUP_GAP))
+      .child(div().absolute().left(17).top(0).bottom(end ? GROUP_GAP : 0).w(2).bg(alpha(color, 0.8)));
   }
 
   // The row over an open folder's cells: its icon, its name, a rule in its colour and a fold button.
@@ -569,15 +594,23 @@ export default class FolderBar extends View {
   // height (script px: the reported size is in window px) so the edge markers know what is out of view.
   stackEntry(c, entry) {
     const { t } = c, zoom = settings().zoom || 1;
-    const cellOf = (cell) => (cell.shape === "column" ? this.column(c, cell, this.width / zoom, true) : this.stripRow(c, cell));
+    const band = entry.band;
+    const plain = (cell) => (cell.shape === "column" ? this.column(c, cell, this.width / zoom, true) : this.stripRow(c, cell));
+    const cellOf = (cell, end) => {
+      if (!band) return plain(cell);
+      // The state word follows the bar's width, as agreed for a 320 px bar, not the indented cell's.
+      const column = cell.shape === "column";
+      return this.grouped(t, plain(cell), band, end, column ? GROUP_INDENT : GROUP_INDENT + 10);
+    };
+    const last = entry.cells.length - 1;
     const drawn = {
-      band: () => this.band(t, entry.band, false),
-      cell: () => cellOf(entry.cells[0]),
-      run: () => v_flex().id(`run-${entry.band.key}`).w_full().flex_none()
-        .on_hover((on, cx) => this.hoverOpen(entry.band.key, on, cx))
-        .on_window_mouse_move((e, cx) => this.moveOpen(entry.band.key, e, cx))
-        .child(this.band(t, entry.band, true))
-        .children(entry.cells.map(cellOf)),
+      band: () => this.stackBand(t, band, false),
+      cell: () => cellOf(entry.cells[0], entry.end),
+      run: () => v_flex().id(`run-${band.key}`).w_full().flex_none()
+        .on_hover((on, cx) => this.hoverOpen(band.key, on, cx))
+        .on_window_mouse_move((e, cx) => this.moveOpen(band.key, e, cx))
+        .child(this.stackBand(t, band, true))
+        .children(entry.cells.map((cell, at) => cellOf(cell, at === last))),
     }[entry.kind]();
     return drawn.on_size_change((size, cx) => { this.heights.set(entry.key, size.height / zoom); this.settle(cx); });
   }

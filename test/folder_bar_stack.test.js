@@ -48,6 +48,17 @@ test("a peeked space inside a folder stays a cell entry under its band", () => {
   assert.deepEqual(entries.map((entry) => entry.kind), ["band", "cell", "cell"]);
 });
 
+test("stackEntries marks the last entry of an open folder's group, and a peeked run, as its end", () => {
+  const work = group("work"), home = group("home");
+  const cells = [cell("api", { band: work }), cell("web", { band: work }), cell("nas", { band: home, peeked: true }), cell("loose")];
+
+  const entries = stackEntries(cells, "folder:home");
+
+  assert.deepEqual(entries.map((entry) => [entry.key, entry.end]), [
+    ["folder:work", false], ["space:api", false], ["space:web", true], ["run:folder:home", true], ["space:loose", false],
+  ]);
+});
+
 test("edgesOf counts the cells wholly above and below", () => {
   const cells = ["a", "b", "c", "d", "e"].map((name) => cell(name));
   const entries = stackEntries(cells, null);

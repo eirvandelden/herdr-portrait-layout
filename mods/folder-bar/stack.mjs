@@ -3,21 +3,23 @@
 // markers' faces. `main.js` draws them. No host module.
 import { bandRuns } from "./layout.mjs";
 
-/** @typedef {{ key: string, kind: "band"|"cell"|"run", band: import("./bar.mjs").Group|null, cells: import("./bar.mjs").Cell[] }} Entry */
+/** @typedef {{ key: string, kind: "band"|"cell"|"run", band: import("./bar.mjs").Group|null, cells: import("./bar.mjs").Cell[], end: boolean }} Entry */
 
 /** The layout whose bar draws the stack. */
 export const STACK_LAYOUT = "landscape";
 
 /**
  * The stack's entries in live-sort order: a folder band before its first cell, each cell, and a peeked folder's
- * band with its cells as one entry.
+ * band with its cells as one entry. `end` marks the last entry of an open folder's group, so the stack can show
+ * where the group stops.
  * @type {(cells: import("./bar.mjs").Cell[], peekKey: string|null) => Entry[]}
  */
 export function stackEntries(cells, peekKey) {
   return bandRuns(cells).flatMap((run) => {
-    if (run.band && run.band.key === peekKey) return [{ key: `run:${run.band.key}`, kind: "run", band: run.band, cells: run.cells }];
-    const own = run.cells.map((cell) => ({ key: cell.key, kind: "cell", band: run.band, cells: [cell] }));
-    return run.band ? [{ key: run.band.key, kind: "band", band: run.band, cells: [] }, ...own] : own;
+    if (run.band && run.band.key === peekKey) return [{ key: `run:${run.band.key}`, kind: "run", band: run.band, cells: run.cells, end: true }];
+    const last = run.cells.length - 1;
+    const own = run.cells.map((cell, at) => ({ key: cell.key, kind: "cell", band: run.band, cells: [cell], end: Boolean(run.band) && at === last }));
+    return run.band ? [{ key: run.band.key, kind: "band", band: run.band, cells: [], end: false }, ...own] : own;
   });
 }
 
