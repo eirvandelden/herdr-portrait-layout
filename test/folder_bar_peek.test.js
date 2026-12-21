@@ -76,6 +76,63 @@ test("another folded cell gets its own anchor and order", () => {
   assert.deepEqual(peek.shown(500), home);
 });
 
+test("a hover on a cell under the drawn layer leaves the peek as it is", () => {
+  const peek = createPeek();
+  peek.hover(work, true, 0);
+  peek.place({ left: 120, width: 400 });
+  peek.hover("layer", true, 10);
+  peek.hover(work, false, 10);
+
+  peek.hover({ ...home, width: 34 }, true, 20);
+  peek.hover({ ...home, width: 34 }, false, 30);
+
+  assert.deepEqual(peek.shown(5000), work);
+  assert.equal(peek.wakeIn(5000), null);
+});
+
+test("a cell only partly under the layer, or beside it, still switches the peek", () => {
+  const peek = createPeek();
+  peek.hover(work, true, 0);
+  peek.place({ left: 120, width: 50 });
+
+  peek.hover({ ...home, width: 34 }, true, 5);
+  assert.deepEqual(peek.shown(6), home);
+
+  peek.place({ left: 154, width: 400 });
+  peek.hover({ ...work, width: 34 }, true, 7);
+  assert.deepEqual(peek.shown(8), work);
+});
+
+test("an empty folder never opens a peek nor replaces a shown one", () => {
+  const peek = createPeek();
+  const empty = { key: "folder::fe", anchor: 600, width: 34, order: [], empty: true };
+
+  peek.hover(empty, true, 0);
+  assert.equal(peek.shown(1), null);
+
+  peek.hover(work, true, 2);
+  peek.hover(empty, true, 3);
+  peek.hover(empty, false, 4);
+  assert.deepEqual(peek.shown(5), work);
+  assert.equal(peek.wakeIn(5), null);
+});
+
+test("a new key or a close forgets the drawn layer", () => {
+  const peek = createPeek();
+  const far = { key: "space:far", anchor: 600, width: 34, order: [] };
+  peek.hover(work, true, 0);
+  peek.place({ left: 120, width: 400 });
+
+  peek.hover(far, true, 5);
+  peek.hover({ ...home, width: 34 }, true, 6);
+  assert.deepEqual(peek.shown(7), home);
+
+  peek.place({ left: 100, width: 400 });
+  peek.close();
+  peek.hover({ ...work, width: 34 }, true, 8);
+  assert.deepEqual(peek.shown(9), work);
+});
+
 test("close ends the peek at once", () => {
   const peek = createPeek();
   peek.hover(work, true, 0);

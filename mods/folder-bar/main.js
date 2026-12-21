@@ -120,18 +120,20 @@ export default class FolderBar extends View {
   }
 
   // The pointer on or off a folded cell: it peeks open at once and folds back 400 ms after the pointer has left it.
+  // An empty folder has nothing to peek; a cell under the layer leaves the peek as it is (Peek.hover).
   hoverCell(cell, on, cx) {
     const { cells, plan } = this.drawn;
     const anchor = plan ? anchorOf({ cells, key: cell.key, plan }) : null;
     if (anchor === null) return;
-    const order = cell.item.columns ? cell.item.columns.map((c) => c.space.id) : [];
-    this.peekEdge({ key: cell.key, anchor, order }, on, cx);
+    const columns = cell.item.columns;
+    const order = columns ? columns.map((c) => c.space.id) : [];
+    this.peekEdge({ key: cell.key, anchor, width: cell.width, order, empty: columns?.length === 0 }, on, cx);
   }
 
   peekEdge(region, on, cx) {
     const before = this.peek.shown(Date.now())?.key;
     this.peek.hover(region, on, Date.now());
-    if (region !== "layer" && before !== region.key) { this.peekStart = 0; }
+    if (this.peek.shown(Date.now())?.key !== before) { this.peekStart = 0; }
     const wake = this.peek.wakeIn(Date.now());
     if (wake !== null) cx.timer.after(wake + 20, (cx) => cx.notify());
     cx.notify();
@@ -489,6 +491,7 @@ export default class FolderBar extends View {
     if (!cells?.length || !item) return null;
     const zoom = Number(settings().zoom) > 0 ? Number(settings().zoom) : 1;
     const box = peekBox({ anchor: region.anchor, content: FOLDED_COL + cells.reduce((sum, cell) => sum + cell.width, 0), bar: this.width / zoom });
+    this.peek.place(box);
     const plan = planColumns({ widths: cells.map((cell) => cell.width), width: (box.width - FOLDED_COL) * zoom, zoom, strip: 0, start: this.peekStart });
     this.peekStart = plan.start; this.peekLastStart = plan.lastStart;
     const shown = cells.slice(plan.start, plan.end);

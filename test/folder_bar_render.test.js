@@ -122,6 +122,106 @@ test("hovering a folded strip peeks it open, and it closes 400 ms after the poin
   assert.equal(byId("peek"), undefined);
 });
 
+// The sandbox folders with an empty folded folder, Empty, at `at` in the list: no space matches its rule.
+const withEmpty = (at) => {
+  const list = [...folderData().list];
+  list.splice(at, 0, { id: "fe", name: "Empty", color: null, icon: "", path: "~/none", match: "~/none", folded: true });
+  return { ...folderData(), list };
+};
+
+test("a hover on the empty folder strip under a space's peek leaves the peek open", async () => {
+  install({ data: withEmpty(2) });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  byId("strip-folder::fe").state.handlers.on_hover(true, cx());
+  byId("peek").state.handlers.on_hover(true, cx());
+  byId("strip-space:nas").state.handlers.on_hover(false, cx());
+  clock += 5000;
+  draw(view);
+
+  assert.ok(byId("peek"), "the layer is still drawn");
+  assert.ok(byId("col-nas"), "the peek still shows nas");
+});
+
+test("an empty folder strip opens no peek and leaves a shown peek as it is", async () => {
+  install({ data: withEmpty(1) });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-folder::fe").state.handlers.on_hover(true, cx());
+  draw(view);
+  assert.equal(byId("peek"), undefined);
+  byId("strip-folder::fe").state.handlers.on_hover(false, cx());
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  byId("strip-folder::fe").state.handlers.on_hover(true, cx());
+  byId("strip-space:nas").state.handlers.on_hover(false, cx());
+  draw(view);
+  assert.ok(byId("peek") && byId("col-nas"), "the peek of nas stays until its close");
+
+  clock += 400;
+  draw(view);
+  assert.equal(byId("peek"), undefined);
+});
+
+test("a hover on a folded strip under the peek layer leaves the peek as it is", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  byId("peek").state.handlers.on_hover(true, cx());
+  byId("strip-folder::fw").state.handlers.on_hover(false, cx());
+  draw(view);
+
+  assert.ok(byId("peek") && byId("col-api") && byId("col-web"), "the peek still shows Work");
+  assert.equal(byId("col-nas"), undefined);
+});
+
+test("a hover on a folded strip under a windowed peek keeps the peek's window where it was", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view, 600);
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view, 600);
+  byId("more-right").state.handlers.on_click({}, cx());
+  draw(view, 600);
+  assert.ok(byId("col-web") && !byId("col-api"), "the peek shows its second column");
+
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view, 600);
+
+  assert.ok(byId("col-web") && !byId("col-api"), "the peek still shows its second column");
+});
+
+test("a hover on a folded strip outside the peek layer switches the peek to it", async () => {
+  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
+  install({ data });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  byId("strip-space:nas").state.handlers.on_hover(false, cx());
+  draw(view);
+
+  assert.ok(byId("peek") && byId("col-api") && byId("col-web"), "the peek shows Work");
+  assert.equal(byId("col-nas"), undefined);
+});
+
 test("the unfold control of the peek unfolds the folder for good", async () => {
   const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
   install({ data });
