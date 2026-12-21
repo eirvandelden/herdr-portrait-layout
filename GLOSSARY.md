@@ -16,7 +16,7 @@
 - **Live sort** — groups by rank, high to low, and spaces inside a folder the same way; ties keep the base order. It runs the moment an agent changes its status.
 - **Loose space** — a space that `folderOf` puts in no folder; it sorts as a one-space group.
 - **Mirror edit** — one listed difference between `layouts/portrait.json` and the shipped `main.json` it was cloned from; `test/layout.test.js` applies the list to compare both files.
-- **Peek** — a hovered folded cell drawn open in a layer inside the bar, fixed at its anchor, its space order frozen, closed 400 ms after the pointer leaves. Avoid: popup, overlay, preview.
+- **Peek** — a hovered folded cell unfolded in place in the bar, its slot and its space order kept, folded back 400 ms after the pointer leaves; nothing is written. Avoid: popup, overlay, preview.
 - **Program ink** — the black-or-white pane header text that `programInk` mixes against a pane's `program_background`, so the header reads on a full-screen program's own color.
 - **Rank** — how urgent a cell is: blocked 4, done 3, working 2, idle 1; a space without agents and an empty folder rank 0. A group ranks as its most urgent space.
 - **Shared folders** — each machine's `{ list, of, at }` in `~/.config/herdr-space-folders.json`, mirrored in the app-wide shared value `space-folders`; the `space-folders` mod reads and writes the same. Avoid: config, folder store.
