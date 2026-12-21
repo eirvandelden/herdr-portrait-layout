@@ -1,7 +1,7 @@
 {
   "name": "herdr-portrait-layout",
   "version": "0.2.0",
-  "description": "A herdr-app layout for a portrait monitor: the panes on top, the tabs under them, and a bar of spaces at the bottom.",
+  "description": "Herdr-app layouts for a portrait monitor and a landscape screen: the panes, the tabs under them, and a bar of spaces at the bottom or at the right.",
   "type": "module",
   "private": true,
   "license": "MIT AND Apache-2.0",
