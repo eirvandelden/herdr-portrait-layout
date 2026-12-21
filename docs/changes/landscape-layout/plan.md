@@ -305,7 +305,7 @@ export function markerOf(hidden)
 
 Unit tests per changed file:
 
-- `mods/folder-bar/stack.mjs`: `stackEntries puts a folder band before its first cell`, `a peeked folder's band and cells are one entry`, `edgesOf counts the cells wholly above and below`, `a half-hidden cell is in view`, `an entry not yet measured is in view`, `overflow is the same at every offset`, `content between the bar height and the bar height less both markers overflows at every viewport`, `▲ steps to the nearest wholly hidden cell above, ▼ to the nearest below`, `a hidden first cell of a band steps to its band`, `a run's cells count as one`, `follow targets a new active space once`, `follow never targets a peek`, `no target for an unchanged key`, `markerOf shows blocked over working`, `markerOf shows no glyph for idle cells`.
+- `mods/folder-bar/stack.mjs`: `stackEntries puts a folder band before its first cell`, `a peeked folder's band and cells are one entry`, `edgesOf counts the cells wholly above and below`, `a half-hidden cell is in view`, `an entry not yet measured counts as in view`, `overflow is the same at every offset`, `content between the bar height and the bar height less both markers overflows at every viewport`, `▲ steps to the nearest wholly hidden cell above, ▼ to the nearest below`, `a hidden first cell of a band steps to its band`, `a run's cells count as one`, `follow targets a new active space once`, `follow never targets a peek`, `no target for an unchanged key`, `markerOf shows blocked over working`, `markerOf shows no glyph for idle cells`.
 - `mods/folder-bar/main.js`: the render tests named above.
 - `layouts/landscape.json`: the `test/landscape_layout.test.js` tests named above.
 
