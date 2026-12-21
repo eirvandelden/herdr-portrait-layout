@@ -5,7 +5,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { test } from "node:test";
-import { ROOT, git, importSpecifiers, localImports, resolveImport } from "./helpers.js";
+import { ROOT, git, importSpecifiers, localImports, modFile, resolveImport } from "./helpers.js";
 
 const HOST_MODULES = ["herdr", "gpui-kit", "gpui-base", "fs/promises"];
 const RIGHT_SIDEBAR_MODS = ["tabs-right", "pane-right"];
@@ -13,9 +13,10 @@ const MODS = ["folder-bar", "pane-header", "tabs-bottom"];
 const SHIPPED_MODS = join(homedir(), ".config/herdr-app/mods");
 const EXPECTED_FILES = [
   "layouts/portrait.json",
-  ...["chevron-left.svg", "chevron-right.svg", "fold.svg", "logic.mjs", "main.js", "mod.json", "plus.svg", "server.svg", "spinner.svg", "unfold.svg"].map(
-    (name) => `mods/folder-bar/${name}`,
-  ),
+  ...[
+    "bar.mjs", "chevron-left.svg", "chevron-right.svg", "fold.svg", "folder-rules.mjs", "folder.svg", "layout.mjs", "logic.mjs", "main.js",
+    "mod.json", "peek.mjs", "plus.svg", "server.svg", "shared-folders.mjs", "space-folds.mjs", "spinner.svg", "unfold.svg",
+  ].map((name) => `mods/folder-bar/${name}`),
   ...["close.svg", "main.js", "mod.json", "split-down.svg", "split-right.svg", "unzoom.svg", "zoom.svg"].map((name) => `mods/pane-header/${name}`),
   ...["main.js", "mod.json", "win-close.svg", "win-max.svg", "win-min.svg", "win-restore.svg"].map((name) => `mods/tabs-bottom/${name}`),
 ];
@@ -74,12 +75,24 @@ test(
   },
 );
 
-test("NOTICE names every copied and fixture file, Miguel's copyright and the Lucide texts", () => {
+// The files that are copies of other projects' files. folder-bar's other modules are this repository's own, MIT.
+const COPIED = [
+  "layouts/portrait.json",
+  "mods/tabs-bottom/main.js", "mods/tabs-bottom/mod.json", "mods/tabs-bottom/win-close.svg", "mods/tabs-bottom/win-max.svg",
+  "mods/tabs-bottom/win-min.svg", "mods/tabs-bottom/win-restore.svg",
+  "mods/pane-header/main.js", "mods/pane-header/mod.json", "mods/pane-header/close.svg", "mods/pane-header/split-down.svg",
+  "mods/pane-header/split-right.svg", "mods/pane-header/unzoom.svg", "mods/pane-header/zoom.svg",
+  "mods/folder-bar/main.js", "mods/folder-bar/logic.mjs", "mods/folder-bar/mod.json", "mods/folder-bar/chevron-left.svg",
+  "mods/folder-bar/chevron-right.svg", "mods/folder-bar/fold.svg", "mods/folder-bar/folder.svg", "mods/folder-bar/plus.svg",
+  "mods/folder-bar/server.svg", "mods/folder-bar/spinner.svg", "mods/folder-bar/unfold.svg", "mods/folder-bar/folder-rules.mjs",
+  "test/folder_bar_logic.test.js", "test/fake-home.mjs",
+];
+
+test("NOTICE names every copied file", () => {
   const notice = readFileSync(join(ROOT, "NOTICE"), "utf8");
   const lines = notice.split("\n");
-  const copied = [...trackedFiles("layouts", "mods", "test/upstream"), "test/folder_bar_logic.test.js", "test/fake-home.mjs"];
 
-  for (const path of copied) {
+  for (const path of COPIED) {
     const named = notice.includes(path) || lines.some((line) => line.includes(`${dirname(path)}/`) && line.includes(basename(path)));
     assert.ok(named, `NOTICE does not name ${path}`);
   }
@@ -88,6 +101,17 @@ test("NOTICE names every copied and fixture file, Miguel's copyright and the Luc
   assert.ok(notice.includes("mods/sheet-pane/main.js"));
   assert.ok(notice.includes("Copyright (c) 2026 Lucide Icons and Contributors"));
   assert.ok(notice.includes("Copyright (c) 2013-present Cole Bemis"));
+  assert.ok(notice.includes("Copyright (c) 2026 Jankees van Woezik"));
+});
+
+test("only folder-rules.mjs carries the space-folders code, under its MIT notice", () => {
+  const rules = modFile("folder-bar", "folder-rules.mjs");
+
+  assert.match(rules, /MIT, Copyright \(c\) 2026 Jankees van Woezik/);
+  for (const name of sourceFiles("folder-bar").filter((file) => file !== "folder-rules.mjs")) {
+    assert.equal(modFile("folder-bar", name).includes("Jankees van Woezik"), false, name);
+  }
+  assert.ok(COPIED.every((path) => trackedFiles(path).length === 1), "COPIED names a file that is not tracked");
 });
 
 test("the package version has a changelog section", () => {

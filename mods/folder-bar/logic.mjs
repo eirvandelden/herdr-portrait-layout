@@ -1,4 +1,6 @@
-// Pure helpers of portrait-tree: no gpui-kit, no herdr, so `node --test` can load them.
+// Pure helpers of folder-bar. Copied from the logic.mjs of portrait-tree in miguelalexanderdiaz/herdr-portrait-layout
+// (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed by plan 2:
+// pruneSpaceIds is gone, and cellWidths is new. No gpui-kit, no herdr, so `node --test` can load them.
 // Blocks between "<shared:...>" markers are copied byte for byte into other mods
 // (tests/shared.test.mjs keeps the copies identical).
 
@@ -122,23 +124,6 @@ export function readJson(storage, key, fallback, validate = () => true) {
 export const writeJson = (storage, key, value) => storage.setItem(key, JSON.stringify(value));
 const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 export const isStringArray = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
-// Keep only the space ids that still exist, never pruning against an empty list (at startup the
-// app may not have listed anything yet). The spaces of a machine that is not "ready" (loading,
-// offline, unreachable) are just not listed yet, so their ids stay. `spaces`: spaces() (or plain
-// ids); `machines`: machines(). A remote id is "<machine>/<id>", a local one has no "/"; a
-// machine that machines() does not list is unknown, and unknown keeps.
-export function pruneSpaceIds(ids, spaces, machines) {
-  const listed = new Set((spaces ?? []).map((s) => (typeof s === "string" ? s : s?.id)));
-  listed.delete(undefined);
-  if (!listed.size) return [...ids];
-  const state = new Map((Array.isArray(machines) ? machines : []).map((m) => [m?.name ?? null, m?.layout]));
-  return [...ids].filter((id) => {
-    if (listed.has(id)) return true;
-    const slash = String(id).indexOf("/");
-    const name = slash > 0 ? String(id).slice(0, slash) : null;
-    return state.get(name) !== "ready";
-  });
-}
 // </shared:storage>
 
 export const isChangedMap = (v) => isPlainObject(v) && Object.values(v).every((e) => isPlainObject(e) && typeof e.s === "string" && Number.isFinite(e.at));
@@ -284,3 +269,12 @@ export function wheelStream(state, event, axis, now, pixelStep = 40) {
   return { ...wheelSteps(prev, amount, byLine ? 1 : pixelStep, now), byLine };
 }
 // </shared:wheel>
+
+// The width of each cell of the shown run, in unzoomed px: a strip is FOLDED_COL; the open cells share what is
+// left, as flex_1 columns do, none under MIN_COL. `cells`: { shape }; `plan`: what planColumns returned.
+export function cellWidths(cells, plan) {
+  const shown = cells.slice(plan.start, plan.end);
+  const open = shown.filter((cell) => cell.shape === "column").length;
+  const share = open ? Math.max(MIN_COL, (plan.room - (shown.length - open) * FOLDED_COL) / open) : 0;
+  return shown.map((cell) => (cell.shape === "column" ? share : FOLDED_COL));
+}

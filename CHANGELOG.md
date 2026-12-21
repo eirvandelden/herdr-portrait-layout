@@ -4,6 +4,24 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
+## 0.2.0 - 2026-12-20
+
+### Added
+
+- The `folder-bar` mod shows the folders of `~/.config/herdr-space-folders.json`, the file the `space-folders` mod keeps: a folder band over its spaces, and a folder strip when it is folded. A fold in the bar shows in `space-folders` and the other way round.
+- Live sort: the group that needs you most (blocked, then done, then working, then idle) sits at the far left, and moves there the moment an agent changes its status. Nothing unfolds because a status changes.
+- Hover peek: a folded folder or space unfolds in place while the pointer is on it, and folds back 400 ms after the pointer leaves. Nothing is written; its fold control keeps it open for good.
+- Drag a space header onto a folder band or a space to file it, onto a loose space to take it out, or reorder; drag a band onto another band to reorder folders.
+- "New space here" in a folder's menu files the new space in that folder.
+
+### Fixed
+
+- A folded space no longer unfolds on its own when the space list is still loading at start.
+
+### Changed
+
+- `folder-bar` is now this repository's own code. The upstream fixture and the byte-compare test are gone; `NOTICE` keeps the provenance. ESLint now covers its modules.
+
 ## 0.1.0 - 2026-12-18
 
 ### Added
@@ -18,5 +36,4 @@ A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section be
 
 ### Notes
 
-- Until the next release, `folder-bar` shows what `portrait-tree` shows. It has no folders yet.
 - The layout names no `theme`, no status line and no side panel. The `window_strip` option (default on) keeps the macOS traffic lights clear in a window; turn it off in full screen.

@@ -5,9 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   rgb, hex, inkOn, mix, markText, cleanTitle, alpha, tabRows, duration, nameOf, dedupeNames, tilde, basename, dirname,
-  safeStorage, readJson, writeJson, isStringArray, isChangedMap, pruneSpaceIds, pruneChanged,
+  safeStorage, readJson, writeJson, isStringArray, isChangedMap, pruneChanged,
   spineFile, spineSvg, xml, joinPath, createSpineStore, SPINE_DIR,
-  planColumns, wheelSteps, wheelStream, MIN_COL, FOLDED_COL, MARKER, WHEEL_STEP,
+  planColumns, wheelSteps, wheelStream, MIN_COL, FOLDED_COL, MARKER, WHEEL_STEP, cellWidths,
 } from "../mods/folder-bar/logic.mjs";
 
 test("colors: rgb/hex round trip, bad input is grey, inkOn picks the readable ink", () => {
@@ -129,32 +129,6 @@ test("safeStorage/writeJson never throw", () => {
   const mem = fakeStorage();
   assert.equal(writeJson(safeStorage(() => mem), "k", [1]), true);
   assert.equal(mem.data.k, "[1]");
-});
-
-test("pruneSpaceIds: unlisted ids go, except those of a machine that is not ready", () => {
-  const local = { name: null, layout: "ready" };
-  const spaces = [{ id: "a" }, { id: "c" }];
-  // This computer is ready: its unlisted ids are dropped.
-  assert.deepEqual(pruneSpaceIds(["a", "b", "c"], spaces, [local]), ["a", "c"]);
-  assert.deepEqual(pruneSpaceIds(new Set(["a", "b"]), spaces, [local]), ["a"]);
-  assert.deepEqual(pruneSpaceIds([], spaces, [local]), []);
-  // A remote machine that is loading or unavailable (offline at start): its ids stay.
-  for (const layout of ["loading", "unavailable"]) {
-    assert.deepEqual(pruneSpaceIds(["a", "b", "vps/x", "vps/y"], spaces, [local, { name: "vps", layout }]), ["a", "vps/x", "vps/y"], layout);
-  }
-  // Once it is ready, what it does not list is gone, what it lists stays.
-  const ready = [local, { name: "vps", layout: "ready" }];
-  assert.deepEqual(pruneSpaceIds(["vps/x", "vps/y"], [{ id: "a" }, { id: "vps/x" }], ready), ["vps/x"]);
-  // A machine nobody listed is unknown: keep. So is this computer when machines() says nothing yet.
-  assert.deepEqual(pruneSpaceIds(["other/z"], spaces, [local]), ["other/z"]);
-  assert.deepEqual(pruneSpaceIds(["b"], spaces, []), ["b"]);
-  assert.deepEqual(pruneSpaceIds(["b"], spaces, undefined), ["b"]);
-  // The local computer loading: nothing is dropped from its side either.
-  assert.deepEqual(pruneSpaceIds(["b"], spaces, [{ name: null, layout: "loading" }]), ["b"]);
-  // Never against an empty list; plain ids work too.
-  assert.deepEqual(pruneSpaceIds(["a", "vps/x"], [], [local, { name: "vps", layout: "ready" }]), ["a", "vps/x"]);
-  assert.deepEqual(pruneSpaceIds(["a", "b"], undefined, [local]), ["a", "b"]);
-  assert.deepEqual(pruneSpaceIds(["a", "b"], ["a"], [local]), ["a"]);
 });
 
 test("alpha: six digits, eight digits, anything else unchanged", () => {
@@ -437,4 +411,19 @@ test("wheelSteps: accumulates, steps by 40, forgets on direction flip and after 
   s = wheelSteps(s, 30, 40, 1000); assert.equal(s.steps, 0); assert.equal(s.accum, 30);
   assert.equal(wheelSteps(s, 0, 40, 2000).steps, 0);
   assert.equal(wheelSteps(undefined, 80, 40, 5).steps, 2);
+});
+
+const cellsOf = (...shapes) => shapes.map((shape, i) => ({ key: `k${i}`, shape }));
+
+test("cellWidths gives a strip its width and the open cells the room that is left", () => {
+  const cells = cellsOf("column", "strip", "column");
+  const plan = planColumns({ widths: [MIN_COL, FOLDED_COL, MIN_COL], width: 1000 });
+
+  assert.deepEqual(cellWidths(cells, plan), [(plan.room - FOLDED_COL) / 2, FOLDED_COL, (plan.room - FOLDED_COL) / 2]);
+});
+
+test("cellWidths never gives an open cell less than MIN_COL", () => {
+  const plan = planColumns({ widths: [MIN_COL], width: 100 });
+
+  assert.deepEqual(cellWidths(cellsOf("column"), plan), [MIN_COL]);
 });
