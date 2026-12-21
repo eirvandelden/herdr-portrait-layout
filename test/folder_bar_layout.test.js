@@ -191,6 +191,16 @@ test("a hover-unfolded cell counts as folded in the agent order", () => {
   assert.deepEqual(peeked.agentOrder, plain.agentOrder);
 });
 
+test("a peeked folder's agents follow its frozen space order in the agent order", () => {
+  const frozen = peekOf(input({ data: foldedWork(), agents: [agent("api", "idle"), agent("web", "idle")] }), "folder::fw");
+  const agents = [agent("api", "idle"), agent("web", "blocked"), agent("scratch", "idle")];
+
+  const peeked = createLayout().arrange({ ...input({ data: foldedWork(), agents }), frozen });
+
+  assert.deepEqual(keys(peeked).slice(0, 2), ["space:api", "space:web"]);
+  assert.deepEqual(peeked.agentOrder, ["scratch-agent", "api-agent", "web-agent"]);
+});
+
 test("agent order lists open cells first, then folded cells, in bar order", () => {
   const data = foldedWork();
   const arrangement = createLayout().arrange(input({ data, folded: new Set(["nas"]), agents: [agent("api", "blocked"), agent("nas", "done"), agent("scratch", "idle")] }));
