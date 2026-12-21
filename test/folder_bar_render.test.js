@@ -709,11 +709,11 @@ test("dropping a header on a band in the stack files the space", async () => {
   byId("head-nas").state.handlers["on_mouse_down:left"]({}, cx());
   byId("band-folder::fw").state.handlers.on_mouse_move({}, cx());
   drawStack(view);
-  const line = byId("drop-folder::fw");
+  const lit = byId("drop-folder::fw");
   byId("band-folder::fw").state.handlers["on_mouse_up:left"]({}, cx());
 
-  assert.deepEqual(["top", "left", "right"].map((side) => called(line, side)[0]), [[0], [0], [0]]);
-  assert.deepEqual(called(line, "h"), [[2]]);
+  assert.deepEqual(["top", "bottom", "left", "right"].map((side) => called(lit, side)[0]), [[0], [0], [0], [0]], "the whole target row is lit");
+  assert.deepEqual(called(lit, "border"), [[1]]);
   assert.ok(Object.values(shared.get("space-folders")[""].of).includes("fw"));
 });
 
@@ -746,6 +746,27 @@ test("a folder's cells in the stack sit indented behind a rule, and its last cel
   assert.deepEqual(called(scratch, "pl"), [], "a loose space is not indented");
   const rule = api.state.children.at(-1);
   assert.deepEqual([called(rule, "absolute").length, called(rule, "w")[0]], [1, [2]]);
+});
+
+test("during a drag, resting on ▼ scrolls the stack one cell down until the drag ends", async () => {
+  const view = await start();
+  drawStack(view);
+  measure(view, { y: 0, viewport: 300 });
+  drawStack(view);
+  byId("head-scratch").state.handlers["on_mouse_down:left"]({}, cx());
+  drawStack(view);
+  view.scroll.requests.length = 0;
+
+  byId("more-down").state.handlers.on_mouse_move({}, cx());
+  assert.deepEqual(view.scroll.requests, [4], "nas: the nearest hidden cell below");
+  byId("more-down").state.handlers.on_mouse_move({}, cx());
+  assert.deepEqual(view.scroll.requests, [4], "moving on the marker does not step again");
+  const step = afters.find(({ ms }) => ms === 300);
+  assert.ok(step, "the next step waits 300 ms");
+
+  byId("root").state.handlers["on_mouse_up:left"]({}, cx());
+  step.handler(cx());
+  assert.deepEqual(view.scroll.requests, [4], "the drag ended: no further step");
 });
 
 test("with no spaces and no folders the stack shows only New space", async () => {

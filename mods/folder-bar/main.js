@@ -223,10 +223,10 @@ export default class FolderBar extends View {
     return this.pressed !== null && this.pressed !== key && this.over === key;
   }
 
-  // A line on the target's left edge in the row, along its top in the stack.
+  // A line on the target's left edge in the row. In the stack the whole target row is lit, as its rows are low.
   dropLine(t, key) {
-    const line = div().id(`drop-${key}`).absolute();
-    return this.stacked ? line.top(0).left(0).right(0).h(2).bg(t.accent) : line.top(0).bottom(0).left(0).w(2).bg(t.accent);
+    const line = div().id(`drop-${key}`).absolute().top(0).bottom(0).left(0);
+    return this.stacked ? line.right(0).bg(alpha(t.accent, 0.18)).border(1).border_color(t.accent) : line.w(2).bg(t.accent);
   }
 
   press(key) {
@@ -648,8 +648,26 @@ export default class FolderBar extends View {
       .when(any, (el) => el.cursor_pointer().hover((h) => h.bg(t.hover).text_color(t.foreground))
         .tooltip(face.tip)
         .on_click((_e, cx) => { this.scroll.scroll_to_item(target); this.settle(cx); }))
+      .on_mouse_move((_e, cx) => this.dragScroll(side, cx))
+      .on_hover((on) => { if (!on && this.dragEdge === side) this.dragEdge = null; })
       .child(div().child(`${up ? "▲" : "▼"}${any ? ` ${face.count}` : ""}`))
       .when(face.glyph !== null, (el) => el.child(this.glyph(t, face.glyph)));
+  }
+
+  // During a drag, resting on ▲ or ▼ scrolls the stack one cell that way, then again every 300 ms until the
+  // pointer leaves the marker or the drag ends: a folder out of view can still be reached.
+  dragScroll(side, cx) {
+    if (this.pressed === null || this.dragEdge === side) return;
+    this.dragEdge = side;
+    const step = (cx) => {
+      const target = side === "up" ? this.edges?.up : this.edges?.down;
+      if (this.pressed === null || this.dragEdge !== side || target === null || target === undefined) { this.dragEdge = null; return; }
+      this.scroll.scroll_to_item(target);
+      this.settle(cx);
+      cx.notify();
+      cx.timer.after(300, step);
+    };
+    step(cx);
   }
 
   // The stack: the bar's cells top to bottom in one scroll area, then a "New space" row. A new active space is
@@ -662,6 +680,7 @@ export default class FolderBar extends View {
     const to = this.follow.target(entries, c.arrangement.cells.find((cell) => cell.active)?.key ?? null);
     if (to !== null) { this.scroll.scroll_to_item(to); this.settle(cx); }
     const edges = edgesOf(entries, this.heights, this.scrollView());
+    this.edges = edges;
     this.edgeKey = this.edgeKeyOf(edges);
     const add = h_flex().id("space-new").w_full().h(STRIP_H).flex_none().px(10).gap(8).items_center()
       .text_size(12.5).text_color(t.dim).cursor_pointer()
@@ -677,7 +696,7 @@ export default class FolderBar extends View {
         if (Math.abs(size.width - this.width) >= 1 || Math.abs(size.height - this.height) >= 1) { this.width = size.width; this.height = size.height; cx.notify(); }
       })
       // A drag released outside any cell ends without moving anything; a scrollbar drag ends here too.
-      .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.over = null; this.tabPressed = null; this.tabOver = null; this.settle(cx); cx.notify(); })
+      .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.over = null; this.tabPressed = null; this.tabOver = null; this.dragEdge = null; this.settle(cx); cx.notify(); })
       .when(edges.overflow, (el) => el.child(this.edgeMarker(t, "up", edges.above, edges.up)))
       .child(v_flex().id("stack").flex_1().min_h(0).w_full().overflow_y_scrollbar().track_scroll(this.scroll)
         .on_scroll_wheel((_e, cx) => this.settle(cx))
