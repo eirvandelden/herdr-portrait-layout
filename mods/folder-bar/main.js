@@ -131,6 +131,17 @@ export default class FolderBar extends View {
     this.wake(cx);
   }
 
+  // Every pointer move in the window, against the box of what a peek unfolded: a move off it starts the fold-back,
+  // also when it moved out from under the pointer, which then never reports leaving it (Peek.hoverOpen). Redraws
+  // only when the fold-back starts.
+  moveOpen(key, event, cx) {
+    const { local_position: at, bounds } = event;
+    const inside = at.x >= 0 && at.y >= 0 && at.x < bounds.width && at.y < bounds.height;
+    const now = Date.now(), waiting = this.peek.wakeIn(now) !== null;
+    this.peek.hoverOpen(key, inside, now);
+    if (!waiting && this.peek.wakeIn(now) !== null) this.wake(cx);
+  }
+
   // Redraws now, and once more when the peek folds back.
   wake(cx) {
     const wake = this.peek.wakeIn(Date.now());
@@ -447,7 +458,8 @@ export default class FolderBar extends View {
     return v_flex().id(`col-${s.id}`).w(width).h_full().flex_none()
       .when(!last, (el) => el.border_r(1).border_color(t.border))
       .when(s.active, (el) => el.bg(t.raised))
-      .when(peeked, (el) => el.on_hover((on, cx) => this.hoverOpen(cell.key, on, cx)))
+      .when(peeked, (el) => el.on_hover((on, cx) => this.hoverOpen(cell.key, on, cx))
+        .on_window_mouse_move((e, cx) => this.moveOpen(cell.key, e, cx)))
       .child(this.header(t, s, cell.key, cell.item.agents, color, peeked))
       // Right-click on the column's empty space: Herdr's general menu (New space, ...).
       .child(v_flex().id(`list-${s.id}`).flex_1().min_h(0).px(4).py(4).overflow_y_scrollbar()
@@ -475,7 +487,8 @@ export default class FolderBar extends View {
       const total = run.cells.reduce((sum, cell) => sum + widthOf(cell), 0);
       const peeked = Boolean(run.band) && run.band.key === c.peekKey;
       return v_flex().id(`run-${run.band?.key ?? run.cells[0].key}`).w(total).h_full().flex_none()
-        .when(peeked, (el) => el.on_hover((on, cx) => this.hoverOpen(run.band.key, on, cx)))
+        .when(peeked, (el) => el.on_hover((on, cx) => this.hoverOpen(run.band.key, on, cx))
+          .on_window_mouse_move((e, cx) => this.moveOpen(run.band.key, e, cx)))
         .when(Boolean(run.band), (el) => el.child(this.band(c.t, run.band, peeked)))
         .when(!run.band && banded, (el) => el.child(div().h(BAND_H).w_full().flex_none()))
         .child(h_flex().flex_1().min_h(0).w_full()

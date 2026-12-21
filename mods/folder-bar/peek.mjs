@@ -1,8 +1,11 @@
 // Which folded cell a hover unfolds in place in the bar. A peek opens when the pointer is on a folded strip, keeps
 // its space order and its group's index while its key stays, and folds back `delay` ms after the pointer has left
-// both the strip and the unfolded cell. Once the unfolded cell reports the pointer, the strip counts as left: it is
-// no longer drawn, so it cannot report the pointer leaving. A folded cell with nothing to unfold (an empty folder)
-// never opens a peek. Pure: the caller passes the time.
+// both the strip and the unfolded cell. The unfolded cell reports the pointer on every move in the window, so a
+// cell that moves out from under the pointer (a switch to a strip right of a wider peek, a windowed shift) still
+// learns that the pointer left it. Any report from the unfolded cell, on or off, counts the strip as left: the
+// strip is no longer drawn, so it cannot report the pointer leaving. Only a report starts the fold-back, never the
+// clock alone, so a peek under a still pointer stays and never folds and reopens in a loop. A folded cell with
+// nothing to unfold (an empty folder) never opens a peek. Pure: the caller passes the time.
 
 /**
  * @type {(options?: { delay?: number }) => {
@@ -37,12 +40,12 @@ export function createPeek({ delay = 400 } = {}) {
       over.add("strip");
       closeAt = null;
     },
-    // The pointer on or off the cell the peek of `key` unfolded.
+    // The pointer on or off the cell the peek of `key` unfolded: its hover, or a move in the window.
     hoverOpen(key, on, now) {
       if (current?.key !== key) return;
-      if (!on) { leave("open", now); return; }
       over = new Set(["open"]);
-      closeAt = null;
+      if (on) closeAt = null;
+      else leave("open", now);
     },
     shown(now) {
       if (current && closeAt !== null && now >= closeAt) reset();
