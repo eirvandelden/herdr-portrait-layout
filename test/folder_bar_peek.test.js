@@ -62,6 +62,20 @@ test("the unfolded cell replaces the strip, which is no longer drawn to report t
   assert.equal(peek.shown(1400), null);
 });
 
+test("a switch whose unfolded cell lands away from the pointer folds back 400 ms after the cell reports the pointer off it", () => {
+  const peek = createPeek();
+  peek.hover(work, true, 0);
+  peek.hoverOpen(work.key, true, 1);
+  peek.hover(home, true, 100);
+  peek.hoverOpen(work.key, false, 100);
+
+  peek.hoverOpen(home.key, false, 150);
+
+  assert.deepEqual(peek.shown(549), home);
+  assert.equal(peek.wakeIn(549), 1);
+  assert.equal(peek.shown(550), null);
+});
+
 test("coming back before the timeout cancels the close", () => {
   const peek = createPeek();
   peek.hover(work, true, 0);

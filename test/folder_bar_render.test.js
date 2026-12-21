@@ -206,6 +206,55 @@ test("moving straight onto another folded strip switches the peek to it", async 
   assert.equal(byId("col-nas"), undefined);
 });
 
+// A pointer move in the window, as an element's on_window_mouse_move gets it: `x` and `y` against its box.
+const moveAt = (el, x, y = 40) => el.state.handlers.on_window_mouse_move(
+  { position: { x: 1000 + x, y }, local_position: { x, y }, bounds: { x: 1000, y: 0, width: 290, height: 200 }, modifiers: {} }, cx());
+
+test("a peek switched to a strip right of a wider peek folds back 400 ms after the pointer moves off its unfolded cell", async () => {
+  install({ data: foldedData("fw") });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view);
+  byId("run-folder::fw").state.handlers.on_hover(true, cx());
+
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  byId("run-folder::fw").state.handlers.on_hover(false, cx());
+  draw(view);
+  assert.ok(byId("col-nas") && byId("strip-folder::fw"), "nas unfolds left of where its strip was, Work folds back");
+  moveAt(byId("col-nas"), 400);
+  clock += 399;
+  draw(view);
+  assert.ok(byId("col-nas"));
+  clock += 1;
+  draw(view);
+  assert.ok(byId("strip-space:nas"));
+  assert.equal(byId("col-nas"), undefined);
+
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+  clock += 10000;
+  draw(view);
+  assert.ok(byId("col-nas"), "a strip that reopens under a still pointer stays open: no report, no fold-back");
+});
+
+test("a move back onto the unfolded cell cancels its fold-back", async () => {
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  moveAt(byId("col-nas"), -10);
+  clock += 200;
+  moveAt(byId("col-nas"), 10);
+  clock += 5000;
+  draw(view);
+
+  assert.ok(byId("col-nas"));
+});
+
 test("a peek at the right of a windowed bar shifts the run so the whole unfolded cell shows", async () => {
   install({ data: foldedData("fw"), agents: [agent("nas", "idle"), agent("scratch", "idle")] });
   const view = await start();
