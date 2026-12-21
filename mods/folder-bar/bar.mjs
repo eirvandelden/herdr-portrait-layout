@@ -28,13 +28,18 @@ import { createSpaceFolds } from "./space-folds.mjs";
  */
 /**
  * One slot of the bar's row: an open column, a space strip or a folder strip. `band` is the folder group the
- * cell sits under, if any.
- * @typedef {{ key: string, shape: "column"|"strip", width: number, band: Group|null, item: Column|Group, active: boolean }} Cell
+ * cell sits under, if any; `peeked` when the cell is shown because a hover unfolded a folded cell in place.
+ * @typedef {{ key: string, shape: "column"|"strip", width: number, band: Group|null, item: Column|Group, active: boolean, peeked?: boolean }} Cell
  */
 /**
- * What the bar shows for one snapshot: the cells in live-sort order, every group and column by key, the agents in
- * bar order, and the cells of the peeked key's content (null without a peek).
- * @typedef {{ cells: Cell[], items: Map<string, Column|Group>, agentOrder: string[], peek: Cell[]|null }} Arrangement
+ * What the bar shows for one snapshot: the cells in live-sort order, every group and column by key, and the agents
+ * in bar order.
+ * @typedef {{ cells: Cell[], items: Map<string, Column|Group>, agentOrder: string[] }} Arrangement
+ */
+/**
+ * A peek: the folded cell a hover unfolds in place, the space order of its group and the group's index when the
+ * peek opened; `empty` for a folder without spaces, which never peeks.
+ * @typedef {{ key: string, order: string[], index: number, empty?: boolean }} Frozen
  */
 /**
  * What the bar asks of herdr: run a command, run a program (on a machine), and the app-wide shared values.
@@ -55,7 +60,7 @@ import { createSpaceFolds } from "./space-folds.mjs";
  *   folds?: ReturnType<typeof import("./space-folds.mjs").createSpaceFolds>,
  *   layout?: ReturnType<typeof import("./layout.mjs").createLayout>,
  * }) => {
- *   view: (snapshot: Snapshot, frozen?: { key: string, order: string[] }) => Arrangement,
+ *   view: (snapshot: Snapshot, frozen?: Frozen) => Arrangement,
  *   toggle: (key: string) => void,
  *   drop: (dragged: string, target: string, panes: object[]) => void,
  *   refresh: (machines: object[]) => Promise<boolean>,

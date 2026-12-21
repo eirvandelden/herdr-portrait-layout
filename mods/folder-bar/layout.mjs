@@ -1,5 +1,6 @@
 // How the bar's cells lie, left to right: groups (a folder with its spaces, or one loose space) in live-sort order,
-// the spaces inside a folder in the same order, and what is folded or opened by focus. Pure: no host module.
+// the spaces inside a folder in the same order, what is folded or opened by focus, and the folded cell a hover
+// unfolds in place (the peek), its group held where it was. Pure: no host module.
 import { folderOf } from "./folder-rules.mjs";
 import { FOLDED_COL, MIN_COL } from "./logic.mjs";
 
@@ -21,11 +22,25 @@ export function bandRuns(cells) {
 }
 
 /**
+ * What a peek of the folded cell `key` keeps while it is shown: the space order of the cell's group and the group's
+ * index among the groups of `arrangement`, the bar as it was when the peek opened. `empty` for a folder without
+ * spaces, which has nothing to unfold. Null for a key the arrangement does not hold.
+ * @type {(arrangement: import("./bar.mjs").Arrangement, key: string) => import("./bar.mjs").Frozen|null}
+ */
+export function peekRegion(arrangement, key) {
+  const item = arrangement.items.get(key);
+  if (!item) return null;
+  const group = "columns" in item ? item : arrangement.items.get(item.groupKey);
+  const groups = [...new Set(arrangement.cells.map((cell) => ("groupKey" in cell.item ? cell.item.groupKey : cell.key)))];
+  return { key, order: group.columns.map((column) => column.space.id), index: groups.indexOf(group.key), empty: group.columns.length === 0 };
+}
+
+/**
  * @type {() => {
  *   arrange: (input: import("./bar.mjs").Snapshot & {
  *     folders: (machine: string|null) => import("./bar.mjs").FolderData,
  *     spaceFolded: (id: string) => boolean,
- *     frozen?: { key: string, order: string[] },
+ *     frozen?: import("./bar.mjs").Frozen,
  *   }) => import("./bar.mjs").Arrangement,
  *   forget: (key: string) => boolean,
  * }}
@@ -103,32 +118,47 @@ export function createLayout() {
     }
   }
 
+  // A folder is folded when it has no spaces, or is stored folded and focus did not open it; a peek unfolds it.
   function cellsOf(groups, input) {
+    const peeked = input.frozen?.key;
     const cells = [];
     for (const group of groups) {
-      const open = !group.folder || (group.columns.length > 0 && !(group.folder.folded && !opening.has(group.key)));
-      if (!open) {
+      const folded = Boolean(group.folder) && (group.columns.length === 0 || (group.folder.folded && !opening.has(group.key)));
+      if (folded && !(peeked === group.key && group.columns.length > 0)) {
         cells.push({ key: group.key, shape: "strip", width: FOLDED_COL, band: null, item: group, active: group.columns.some((c) => c.space.active) });
         continue;
       }
       for (const column of group.columns) {
-        const folded = input.spaceFolded(column.space.id) && !opening.has(column.key);
-        cells.push({ key: column.key, shape: folded ? "strip" : "column", width: folded ? FOLDED_COL : MIN_COL, band: group.folder ? group : null, item: column, active: Boolean(column.space.active) });
+        const shut = input.spaceFolded(column.space.id) && !opening.has(column.key);
+        const strip = shut && peeked !== column.key;
+        const peek = folded || (shut && peeked === column.key);
+        cells.push({ key: column.key, shape: strip ? "strip" : "column", width: strip ? FOLDED_COL : MIN_COL, band: group.folder ? group : null, item: column, active: Boolean(column.space.active), peeked: peek });
       }
     }
     return cells;
   }
 
-  function peekCells(items, input, frozen) {
+  // The peeked cell's group keeps the space order and the index it had when the peek opened.
+  function freeze(groups, items, frozen) {
     const item = items.get(frozen.key);
-    if (!item) return null;
-    if (!item.columns) return [{ key: item.key, shape: "column", width: MIN_COL, band: null, item, active: Boolean(item.space.active) }];
-    const index = (column) => { const at = frozen.order.indexOf(column.space.id); return at < 0 ? Infinity : at; };
-    const columns = [...item.columns].sort((a, b) => index(a) - index(b) || byUrgency(a, b));
-    return columns.map((column) => {
-      const folded = input.spaceFolded(column.space.id);
-      return { key: column.key, shape: folded ? "strip" : "column", width: folded ? FOLDED_COL : MIN_COL, band: item, item: column, active: Boolean(column.space.active) };
-    });
+    if (!item) return;
+    const group = items.get(item.groupKey ?? item.key);
+    const at = (column) => { const index = frozen.order.indexOf(column.space.id); return index < 0 ? Infinity : index; };
+    group.columns.sort((a, b) => at(a) - at(b) || byUrgency(a, b));
+    groups.splice(groups.indexOf(group), 1);
+    groups.splice(Math.min(frozen.index, groups.length), 0, group);
+  }
+
+  // Agents of open cells in bar order, then those of folded cells. A hover-unfolded cell is folded for this: the
+  // peek is temporary and agent.next stays where it was.
+  function agentOrderOf(cells, items, frozen) {
+    const open = [], folded = [];
+    let peek = false;
+    for (const cell of cells) {
+      if (!cell.peeked) (cell.shape === "column" ? open : folded).push(...cell.item.agents);
+      else if (!peek) { peek = true; folded.push(...items.get(frozen.key).agents); }
+    }
+    return [...open, ...folded].map((agent) => agent.address);
   }
 
   function arrange(input) {
@@ -142,11 +172,9 @@ export function createLayout() {
     const items = new Map([...groups, ...columns].map((item) => [item.key, item]));
     follow(input, items);
     groups.sort(byUrgency);
+    if (input.frozen) freeze(groups, items, input.frozen);
     const cells = cellsOf(groups, input);
-    const open = cells.filter((cell) => cell.shape === "column").flatMap((cell) => cell.item.agents);
-    const folded = cells.filter((cell) => cell.shape === "strip").flatMap((cell) => cell.item.agents);
-    const peek = input.frozen ? peekCells(items, input, input.frozen) : null;
-    return { cells, items, agentOrder: [...open, ...folded].map((agent) => agent.address), peek };
+    return { cells, items, agentOrder: agentOrderOf(cells, items, input.frozen) };
   }
 
   return { arrange, forget: (key) => opening.delete(key) };

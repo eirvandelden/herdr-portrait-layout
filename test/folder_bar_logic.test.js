@@ -7,7 +7,7 @@ import {
   rgb, hex, inkOn, mix, markText, cleanTitle, alpha, tabRows, duration, nameOf, dedupeNames, tilde, basename, dirname,
   safeStorage, readJson, writeJson, isStringArray, isChangedMap, pruneChanged,
   spineFile, spineSvg, xml, joinPath, createSpineStore, SPINE_DIR,
-  planColumns, wheelSteps, wheelStream, MIN_COL, FOLDED_COL, MARKER, WHEEL_STEP, anchorOf, cellWidths,
+  planColumns, wheelSteps, wheelStream, MIN_COL, FOLDED_COL, MARKER, WHEEL_STEP, cellWidths,
 } from "../mods/folder-bar/logic.mjs";
 
 test("colors: rgb/hex round trip, bad input is grey, inkOn picks the readable ink", () => {
@@ -426,17 +426,4 @@ test("cellWidths never gives an open cell less than MIN_COL", () => {
   const plan = planColumns({ widths: [MIN_COL], width: 100 });
 
   assert.deepEqual(cellWidths(cellsOf("column"), plan), [MIN_COL]);
-});
-
-test("anchorOf is the left edge of the key's slot, after the left marker", () => {
-  const cells = cellsOf("strip", "strip", "column", "column", "column", "column");
-  const widths = cells.map((cell) => (cell.shape === "strip" ? FOLDED_COL : MIN_COL));
-  const whole = planColumns({ widths, width: 3000 });
-  const windowed = planColumns({ widths, width: 900, start: 2 });
-
-  assert.equal(anchorOf({ cells, key: "k1", plan: whole }), FOLDED_COL);
-  assert.equal(anchorOf({ cells, key: "k3", plan: windowed }), MARKER + windowed.room / 2);
-  assert.equal(anchorOf({ cells, key: "k2", plan: windowed }), MARKER);
-  assert.equal(anchorOf({ cells, key: "k0", plan: windowed }), null);
-  assert.equal(anchorOf({ cells, key: "nope", plan: whole }), null);
 });

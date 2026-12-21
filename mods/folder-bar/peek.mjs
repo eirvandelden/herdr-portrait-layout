@@ -1,58 +1,49 @@
-// Which folded cell is peeked open over the bar, and where. A peek opens when the pointer is on a folded cell,
-// keeps its anchor and its space order while its key stays, and closes `delay` ms after the pointer has left
-// both the cell and the peek layer. A folded cell with nothing to peek (an empty folder) never opens one, and
-// a cell under the drawn layer never changes it: the pointer is on the layer then, whatever hover the cell
-// beneath still gets. Pure: the caller passes the time.
-
-/**
- * A folded cell of the bar: its key, the left edge and width of its slot, and its space order. `empty` when
- * it has nothing to peek.
- * @typedef {{ key: string, anchor: number, width?: number, order: string[], empty?: boolean }} PeekRegion
- */
+// Which folded cell a hover unfolds in place in the bar. A peek opens when the pointer is on a folded strip, keeps
+// its space order and its group's index while its key stays, and folds back `delay` ms after the pointer has left
+// both the strip and the unfolded cell. Once the unfolded cell reports the pointer, the strip counts as left: it is
+// no longer drawn, so it cannot report the pointer leaving. A folded cell with nothing to unfold (an empty folder)
+// never opens a peek. Pure: the caller passes the time.
 
 /**
  * @type {(options?: { delay?: number }) => {
- *   hover: (region: PeekRegion | "layer", on: boolean, now: number) => void,
- *   place: (box: { left: number, width: number }) => void,
- *   shown: (now: number) => { key: string, anchor: number, order: string[] } | null,
+ *   hover: (region: import("./bar.mjs").Frozen, on: boolean, now: number) => void,
+ *   hoverOpen: (key: string, on: boolean, now: number) => void,
+ *   shown: (now: number) => import("./bar.mjs").Frozen | null,
  *   wakeIn: (now: number) => number | null,
  *   close: () => void,
  * }}
  */
 export function createPeek({ delay = 400 } = {}) {
-  let current = null; // { key, anchor, order }
-  let over = new Set(); // "layer" and the key of the folded cell, while the pointer is on them
+  let current = null; // { key, order, index }
+  let over = new Set(); // "strip" and "open" (the unfolded cell), while the pointer is on them
   let closeAt = null;
-  let box = null; // where the layer of the current peek was last drawn
 
-  function reset() { current = null; over = new Set(); closeAt = null; box = null; }
+  function reset() { current = null; over = new Set(); closeAt = null; }
 
-  function enter(region) {
-    if (current?.key !== region.key) { current = { key: region.key, anchor: region.anchor, order: region.order }; over = new Set(); box = null; }
-    over.add(region.key);
-    closeAt = null;
-  }
-
-  // Another cell whose whole slot lies inside the drawn layer.
-  function covered({ key, anchor, width = 0 }) {
-    if (!current || !box || current.key === key) return false;
-    return anchor >= box.left && anchor + width <= box.left + box.width;
+  function leave(part, now) {
+    over.delete(part);
+    if (current && over.size === 0 && closeAt === null) closeAt = now + delay;
   }
 
   return {
+    // The pointer on or off a folded strip.
     hover(region, on, now) {
-      if (region === "layer") {
-        if (!current) return;
-        if (on) { over.add("layer"); closeAt = null; } else over.delete("layer");
-      } else if (region.empty || covered(region)) {
+      if (region.empty) return;
+      if (!on) {
+        if (current?.key === region.key) leave("strip", now);
         return;
-      } else if (on) {
-        enter(region);
-        return;
-      } else if (current?.key === region.key) over.delete(region.key);
-      if (current && over.size === 0 && closeAt === null) closeAt = now + delay;
+      }
+      if (current?.key !== region.key) { current = { key: region.key, order: region.order, index: region.index }; over = new Set(); }
+      over.add("strip");
+      closeAt = null;
     },
-    place(drawn) { if (current) box = drawn; },
+    // The pointer on or off the cell the peek of `key` unfolded.
+    hoverOpen(key, on, now) {
+      if (current?.key !== key) return;
+      if (!on) { leave("open", now); return; }
+      over = new Set(["open"]);
+      closeAt = null;
+    },
     shown(now) {
       if (current && closeAt !== null && now >= closeAt) reset();
       return current;
@@ -60,14 +51,4 @@ export function createPeek({ delay = 400 } = {}) {
     wakeIn: (now) => (current && closeAt !== null ? Math.max(0, closeAt - now) : null),
     close: reset,
   };
-}
-
-/**
- * Where the peek layer lies in the bar: it starts at the anchor, as wide as its content but never wider than the
- * bar, and the bar's right edge stops it.
- * @type {(box: { anchor: number, content: number, bar: number }) => { left: number, width: number }}
- */
-export function peekBox({ anchor, content, bar }) {
-  const width = Math.min(content, bar);
-  return { left: Math.max(0, Math.min(anchor, bar - width)), width };
 }

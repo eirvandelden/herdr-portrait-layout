@@ -1,6 +1,6 @@
 // Pure helpers of folder-bar. Copied from the logic.mjs of portrait-tree in miguelalexanderdiaz/herdr-portrait-layout
 // (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed by plan 2:
-// pruneSpaceIds is gone, and cellWidths and anchorOf are new. No gpui-kit, no herdr, so `node --test` can load them.
+// pruneSpaceIds is gone, and cellWidths is new. No gpui-kit, no herdr, so `node --test` can load them.
 // Blocks between "<shared:...>" markers are copied byte for byte into other mods
 // (tests/shared.test.mjs keeps the copies identical).
 
@@ -277,13 +277,4 @@ export function cellWidths(cells, plan) {
   const open = shown.filter((cell) => cell.shape === "column").length;
   const share = open ? Math.max(MIN_COL, (plan.room - (shown.length - open) * FOLDED_COL) / open) : 0;
   return shown.map((cell) => (cell.shape === "column" ? share : FOLDED_COL));
-}
-
-// The left edge of a cell's slot in the row that holds the left marker: after the marker when the run is
-// windowed, after the cells before it. Null when the cell is not in the shown run.
-export function anchorOf({ cells, key, plan, marker = MARKER }) {
-  const at = cells.findIndex((cell) => cell.key === key);
-  if (at < plan.start || at >= plan.end) return null;
-  const before = cellWidths(cells, plan).slice(0, at - plan.start).reduce((sum, width) => sum + width, 0);
-  return (plan.windowed ? marker : 0) + before;
 }

@@ -1,7 +1,7 @@
 // Folder bar of the portrait layout. Copied from portrait-tree in miguelalexanderdiaz/herdr-portrait-layout
 // (Apache-2.0, Copyright 2026 Miguel Chitiva Diaz, see LICENSE-APACHE and NOTICE); this copy is changed:
 // renamed to folder-bar, and rewritten by plan 2: the spaces sit in the folders of the shared folders file,
-// folders and spaces fold into strips, the groups sort by their most urgent agent, and a hover peeks a strip open.
+// folders and spaces fold into strips, the groups sort by their most urgent agent, and a hover unfolds a strip in place.
 // Spaces side by side, one column each, with a tree under the space's header:
 // its tabs, and under each tab its panes (agents with their state, plain terminals
 // with their folder). Columns come and go with spaces. Shown in the portrait layouts' bar.
@@ -13,11 +13,11 @@ import * as fs from "fs/promises";
 import {
   inkOn, mix, markText, cleanTitle, alpha, duration, tabRows, nameOf, dedupeNames, tilde, basename, dirname,
   safeStorage, readJson, writeJson, isChangedMap, pruneChanged,
-  SPINE_H, createSpineStore, FOLDED_COL, MARKER, WHEEL_STEP, planColumns, wheelStream, cellWidths, anchorOf,
+  SPINE_H, createSpineStore, FOLDED_COL, MARKER, WHEEL_STEP, planColumns, wheelStream, cellWidths,
 } from "./logic.mjs";
 import { createBar } from "./bar.mjs";
-import { bandRuns, RANK } from "./layout.mjs";
-import { createPeek, peekBox } from "./peek.mjs";
+import { bandRuns, peekRegion, RANK } from "./layout.mjs";
+import { createPeek } from "./peek.mjs";
 
 // Same avatar colors as the shipped spaces list.
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
@@ -59,13 +59,11 @@ export default class FolderBar extends View {
     this.tabOver = null; // id of the tab row under the pointer during that drag
     this.start = 0; // first cell on screen, when they don't all fit
     this.lastStart = 0;
-    this.peekStart = 0; // first column of a peek wider than the bar
-    this.peekLastStart = 0;
     this.lastActive = null; // follow the active cell onto the screen when it changes
+    this.lastPeek = null; // follow a cell a hover just unfolded onto the screen
     this.wheelState = null;
     this.spines = createSpineStore({ fs, root: appHome });
     this.hovered = null; // strip under the pointer: shows ←|→ instead of its badge
-    this.drawn = { cells: [], plan: null }; // the last row, for the anchor of a peek
     this.refreshed = { at: 0, ready: "" };
     this.refreshFolders(cx);
     // The durations ("12m") age by themselves; with no agent there is nothing to redraw.
@@ -112,28 +110,29 @@ export default class FolderBar extends View {
   }
 
   // A fold button or a strip click: a folder's fold goes to the shared folders, a space's to this mod's storage.
-  // The peek closes when its own cell unfolds; a click on a cell inside it works as in an open column.
+  // The fold button of a hover-unfolded cell unfolds it for good and ends the peek; a click on a cell inside it
+  // works as in an open column.
   fold(key, cx) {
     this.bar.toggle(key);
     if (this.peek.shown(Date.now())?.key === key) this.peek.close();
     cx.notify();
   }
 
-  // The pointer on or off a folded cell: it peeks open at once and folds back 400 ms after the pointer has left it.
-  // An empty folder has nothing to peek; a cell under the layer leaves the peek as it is (Peek.hover).
-  hoverCell(cell, on, cx) {
-    const { cells, plan } = this.drawn;
-    const anchor = plan ? anchorOf({ cells, key: cell.key, plan }) : null;
-    if (anchor === null) return;
-    const columns = cell.item.columns;
-    const order = columns ? columns.map((c) => c.space.id) : [];
-    this.peekEdge({ key: cell.key, anchor, width: cell.width, order, empty: columns?.length === 0 }, on, cx);
+  // The pointer on or off a folded strip: it unfolds in place at once and folds back 400 ms after the pointer has
+  // left it and the unfolded cell. An empty folder has nothing to unfold (Peek.hover).
+  hoverStrip(region, on, cx) {
+    this.peek.hover(region, on, Date.now());
+    this.wake(cx);
   }
 
-  peekEdge(region, on, cx) {
-    const before = this.peek.shown(Date.now())?.key;
-    this.peek.hover(region, on, Date.now());
-    if (this.peek.shown(Date.now())?.key !== before) { this.peekStart = 0; }
+  // The pointer on or off what a peek unfolded: a folder's band and cells, or a space's column.
+  hoverOpen(key, on, cx) {
+    this.peek.hoverOpen(key, on, Date.now());
+    this.wake(cx);
+  }
+
+  // Redraws now, and once more when the peek folds back.
+  wake(cx) {
     const wake = this.peek.wakeIn(Date.now());
     if (wake !== null) cx.timer.after(wake + 20, (cx) => cx.notify());
     cx.notify();
@@ -217,16 +216,17 @@ export default class FolderBar extends View {
     openOverlay({ mod: "space-folders", kind: "popup", width: 216, height: 180, props: { folderMenu: group.folder.id, machine: group.machine } });
   }
 
-  foldButton(t, key, tip) {
+  // A hover-unfolded cell shows the unfold glyph: its click keeps the cell open for good.
+  foldButton(t, key, tip, peeked = false) {
     return div().id(`fold-${key}`).flex_none().p(2).rounded(4).text_color(t.dim)
       .hover((el) => el.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .tooltip(tip)
       .on_click((_e, cx) => { cx.stop_propagation(); this.fold(key, cx); })
-      .child(svg("mods/folder-bar/fold.svg").size(14));
+      .child(svg(`mods/folder-bar/${peeked ? "unfold" : "fold"}.svg`).size(14));
   }
 
-  header(t, s, key, mine, color) {
+  header(t, s, key, mine, color, peeked) {
     return this.dropOn(h_flex().id(`head-${s.id}`).relative().h(HEAD_H).flex_none().px(10).gap(8).items_center()
       .border_b(1).border_color(t.border).cursor_pointer()
       .hover((el) => el.bg(t.hover))
@@ -235,7 +235,7 @@ export default class FolderBar extends View {
       .when(this.isTarget(key), (el) => el.child(this.dropLine(t, key)))
       .on_mouse_down("left", this.press(key))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu({ tab: "space", target: { id: s.id } }, 260); })
-      .child(this.foldButton(t, key, "Fold into a strip"))
+      .child(this.foldButton(t, key, peeked ? `Expand ${s.name}` : "Fold into a strip", peeked))
       // The space's name as the column's title, in the tree's own font one step up,
       // underlined by a 2px rule in the space's color exactly as wide as the name
       // (softened while another space is active), after the space's letter badge.
@@ -260,7 +260,7 @@ export default class FolderBar extends View {
   }
 
   // The row over an open folder's cells: its icon, its name, a rule in its colour and a fold button.
-  band(t, group) {
+  band(t, group, peeked) {
     const folder = group.folder, key = group.key;
     const color = colorOf(t, folder.color, t.dim);
     return this.dropOn(h_flex().id(`band-${key}`).relative().h(BAND_H).w_full().flex_none().px(6).gap(6).items_center().cursor_pointer()
@@ -268,7 +268,7 @@ export default class FolderBar extends View {
       .when(this.isTarget(key), (el) => el.child(this.dropLine(t, key)))
       .on_mouse_down("left", this.press(key))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.folderMenu(group); })
-      .child(this.foldButton(t, key, `Fold ${folder.name}`))
+      .child(this.foldButton(t, key, peeked ? `Expand ${folder.name}` : `Fold ${folder.name}`, peeked))
       .child(this.folderGlyph(folder, 14, color))
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(folder.name))
       .child(div().absolute().left(0).right(0).bottom(0).h(2).bg(folder.color ? alpha(color, 0.8) : t.border)), key);
@@ -361,11 +361,6 @@ export default class FolderBar extends View {
     if (next !== this.start) { this.start = next; cx.notify(); }
   }
 
-  shiftPeek(by, cx) {
-    const next = Math.max(0, Math.min(this.peekLastStart, this.peekStart + by));
-    if (next !== this.peekStart) { this.peekStart = next; cx.notify(); }
-  }
-
   // "‹ 2" / "› 3": how many cells are off that side, with the most urgent state
   // among them (needs you, working). Click moves one cell that way.
   marker(t, side, hidden, step) {
@@ -394,7 +389,8 @@ export default class FolderBar extends View {
   }
 
   // A folded space or folder, like a book spine: its badge or icon on the header line (←|→ while
-  // hovered), one mark per agent most urgent first, then its name running down the strip.
+  // hovered), one mark per agent most urgent first, then its name running down the strip. A hover unfolds it in
+  // place; a strip inside a hover-unfolded folder belongs to that peek and leaves it as it is.
   strip(c, cell, cx) {
     const { t } = c;
     const item = cell.item, folder = Boolean(item.columns);
@@ -433,22 +429,26 @@ export default class FolderBar extends View {
       hover: (on, cx) => {
         const next = on ? cell.key : (this.hovered === cell.key ? null : this.hovered);
         if (next !== this.hovered) { this.hovered = next; cx.notify(); }
-        this.hoverCell(cell, on, cx);
+        const region = cell.peeked ? null : peekRegion(c.arrangement, cell.key);
+        if (region) this.hoverStrip(region, on, cx);
       },
     });
   }
 
   // An open column: the space's header and the tree of its tabs and panes. `width` is exact: the cells of
-  // a row share the room by cellWidths, so the bands and the peek know where each one lies.
+  // a row share the room by cellWidths, so the bands know where each one lies. A column a hover unfolded
+  // reports the pointer to the peek.
   column(c, cell, width, last) {
     const { t } = c;
     const s = cell.item.space;
     const color = this.spaceColor(t, s, cell.band, c.colors);
     const wordy = width >= WORDY_COL;
+    const peeked = cell.key === c.peekKey;
     return v_flex().id(`col-${s.id}`).w(width).h_full().flex_none()
       .when(!last, (el) => el.border_r(1).border_color(t.border))
       .when(s.active, (el) => el.bg(t.raised))
-      .child(this.header(t, s, cell.key, cell.item.agents, color))
+      .when(peeked, (el) => el.on_hover((on, cx) => this.hoverOpen(cell.key, on, cx)))
+      .child(this.header(t, s, cell.key, cell.item.agents, color, peeked))
       // Right-click on the column's empty space: Herdr's general menu (New space, ...).
       .child(v_flex().id(`list-${s.id}`).flex_1().min_h(0).px(4).py(4).overflow_y_scrollbar()
         .on_mouse_down("right", () => this.menu({ tab: "global", target: {} }))
@@ -467,13 +467,16 @@ export default class FolderBar extends View {
   }
 
   // Runs of neighbouring cells: a folder's cells under its band, else the loose cells. When any run
-  // has a band, the others get a blank row of the same height so the headers line up.
+  // has a band, the others get a blank row of the same height so the headers line up. The run of a folder a hover
+  // unfolded, band included, reports the pointer to the peek.
   runs(c, cells, widths, { lastShown, banded, cx }) {
     const widthOf = (cell) => widths[cells.indexOf(cell)];
     return bandRuns(cells).map((run) => {
       const total = run.cells.reduce((sum, cell) => sum + widthOf(cell), 0);
+      const peeked = Boolean(run.band) && run.band.key === c.peekKey;
       return v_flex().id(`run-${run.band?.key ?? run.cells[0].key}`).w(total).h_full().flex_none()
-        .when(Boolean(run.band), (el) => el.child(this.band(c.t, run.band)))
+        .when(peeked, (el) => el.on_hover((on, cx) => this.hoverOpen(run.band.key, on, cx)))
+        .when(Boolean(run.band), (el) => el.child(this.band(c.t, run.band, peeked)))
         .when(!run.band && banded, (el) => el.child(div().h(BAND_H).w_full().flex_none()))
         .child(h_flex().flex_1().min_h(0).w_full()
           .children(run.cells.map((cell) => (cell.shape === "column"
@@ -482,44 +485,15 @@ export default class FolderBar extends View {
     });
   }
 
-  // The peek: the folded cell drawn open in a layer over the bar, from its own slot to the right. Its head is
-  // the strip's head with the unfold control; a folder wider than the bar is windowed like the bar.
-  layer(c, region, arrangement, cx) {
-    const { t } = c;
-    const cells = arrangement.peek;
-    const item = arrangement.items.get(region.key);
-    if (!cells?.length || !item) return null;
-    const zoom = Number(settings().zoom) > 0 ? Number(settings().zoom) : 1;
-    const box = peekBox({ anchor: region.anchor, content: FOLDED_COL + cells.reduce((sum, cell) => sum + cell.width, 0), bar: this.width / zoom });
-    this.peek.place(box);
-    const plan = planColumns({ widths: cells.map((cell) => cell.width), width: (box.width - FOLDED_COL) * zoom, zoom, strip: 0, start: this.peekStart });
-    this.peekStart = plan.start; this.peekLastStart = plan.lastStart;
-    const shown = cells.slice(plan.start, plan.end);
-    const widths = cellWidths(cells, plan);
-    const folder = Boolean(item.columns);
-    const onWheel = (e, cx) => {
-      const dx = e.delta?.x ?? 0, dy = e.delta?.y ?? 0;
-      const axis = Math.abs(dx) > Math.abs(dy) ? "x" : (e.modifiers?.shift ? "y" : null);
-      if (!axis || !(axis === "x" ? dx : dy)) return;
-      this.wheelState = wheelStream(this.wheelState, e, axis, Date.now(), WHEEL_STEP);
-      if (this.wheelState.steps) this.shiftPeek(-this.wheelState.steps, cx);
-    };
-    const head = v_flex().id("peek-head").w(FOLDED_COL).h_full().flex_none().items_center().border_r(1).border_color(t.border)
-      .when(folder || c.banded, (el) => el.child(div().h(BAND_H).w_full().flex_none()))
-      .child(h_flex().id("peek-unfold").h(HEAD_H).w_full().flex_none().items_center().justify_center().border_b(1).border_color(t.border).cursor_pointer()
-        .hover((el) => el.bg(t.hover))
-        .tooltip(`Expand ${folder ? item.folder.name : item.space.name}`)
-        .on_click((_e, cx) => this.fold(region.key, cx))
-        .child(svg("mods/folder-bar/unfold.svg").size(15).text_color(t.foreground)));
-    const lastShown = shown[shown.length - 1];
-    return h_flex().id("peek").absolute().top(0).bottom(0).left(box.left).w(box.width).bg(t.chrome).border_r(1).border_color(t.border)
-      .on_hover((on, cx) => this.peekEdge("layer", on, cx))
-      .on_scroll_wheel(onWheel)
-      .child(head)
-      .when(plan.windowed, (el) => el.child(this.marker(t, "left", cells.slice(0, plan.start), (by, cx) => this.shiftPeek(by, cx))))
-      .child(h_flex().id("peek-cols").flex_1().min_w(0).h_full()
-        .children(this.runs(c, shown, widths.slice(0, shown.length), { lastShown, banded: folder || c.banded, cx })))
-      .when(plan.windowed, (el) => el.child(this.marker(t, "right", cells.slice(plan.end), (by, cx) => this.shiftPeek(by, cx))));
+  // A peek that just opened shifts the run as little as needed to show the whole unfolded cell, its left edge
+  // first when it is wider than the room: planColumns' follow, once for its last cell, then once for its first.
+  showPeek(cells, plan, key) {
+    const peeked = cells.flatMap((cell, at) => (cell.peeked ? [at] : []));
+    const opened = peeked.length > 0 && key !== this.lastPeek;
+    this.lastPeek = peeked.length > 0 ? key : null;
+    if (!opened || !plan.windowed) return plan;
+    const follow = (active, start) => planColumns({ widths: cells.map((cell) => cell.width), width: this.width, zoom: settings().zoom, active, follow: true, start });
+    return follow(peeked[0], follow(peeked[peeked.length - 1], plan.start).start);
   }
 
   render(cx) {
@@ -558,9 +532,9 @@ export default class FolderBar extends View {
     let editors = null;
     const files = () => editors ??= new Map(terminals().filter((x) => x.labels?.["editor.file"]).map((x) => [x.address, x.labels["editor.file"]]));
 
-    // What the bar shows: its cells in live-sort order. A peek only adds the frozen content of its own cell.
+    // What the bar shows: its cells in live-sort order, with the folded cell a hover unfolded in place.
     const region = this.peek.shown(now);
-    const arrangement = this.bar.view({ spaces: sp, agents: named, panes: pn, machines: machines() }, region ? { key: region.key, order: region.order } : undefined);
+    const arrangement = this.bar.view({ spaces: sp, agents: named, panes: pn, machines: machines() }, region ?? undefined);
     const { cells } = arrangement;
     // agent.next / agent.prev follow the bar.
     setAgentOrder(arrangement.agentOrder);
@@ -572,19 +546,21 @@ export default class FolderBar extends View {
 
     // Cells: open ones MIN_COL or wider (they share what's left), folded ones a strip. When they don't
     // all fit, only a run of whole cells is shown, with ‹ › markers for the rest; the wheel, a trackpad
-    // swipe or the markers move the run, and it follows the active cell when that changes (planColumns).
+    // swipe or the markers move the run, and it follows the active cell when that changes and a peek when it
+    // opens (planColumns).
     // The reported size is unzoomed; sizes given to elements are scaled by zoom.
     const act = cells.findIndex((cell) => cell.active), actKey = cells[act]?.key;
     const follow = Boolean(actKey) && actKey !== this.lastActive;
-    const plan = planColumns({ widths: cells.map((cell) => cell.width), width: this.width, zoom: settings().zoom, active: act, follow, start: this.start });
-    if (plan.windowed && follow) this.lastActive = actKey;
+    const followed = planColumns({ widths: cells.map((cell) => cell.width), width: this.width, zoom: settings().zoom, active: act, follow, start: this.start });
+    if (followed.windowed && follow) this.lastActive = actKey;
+    const plan = this.showPeek(cells, followed, region?.key ?? null);
     this.start = plan.start; this.lastStart = plan.lastStart;
-    this.drawn = { cells, plan };
     const { windowed, room, start, end } = plan;
     const shown = cells.slice(start, end);
     const widths = cellWidths(cells, plan);
     const banded = shown.some((cell) => cell.band);
-    const c = { t, now, colors, byTab, looseByTab, byPane, files, banded };
+    const peekKey = cells.some((cell) => cell.peeked) ? region.key : null;
+    const c = { t, now, colors, byTab, looseByTab, byPane, files, banded, arrangement, peekKey };
 
     // After the last cell, a thin "+" for a new space (as the Spaces list's +).
     const add = v_flex().id("space-new").w(FOLDED_COL).h_full().flex_none().pt(8).items_center()
@@ -610,12 +586,11 @@ export default class FolderBar extends View {
       if (this.wheelState.steps) this.shift(-this.wheelState.steps, cx);
     };
 
-    // The wake-up that closes a peek 400 ms after the pointer left it.
+    // The wake-up that folds a peek back 400 ms after the pointer left it.
     const wake = this.peek.wakeIn(now);
     if (wake !== null) cx.timer.after(wake + 20, (cx) => cx.notify());
-    const layer = region ? this.layer(c, region, arrangement, cx) : null;
 
-    return h_flex().id("root").relative().size_full().min_w(0).bg(t.chrome)
+    return h_flex().id("root").size_full().min_w(0).bg(t.chrome)
       .on_size_change((size, cx) => { if (Math.abs(size.width - this.width) >= 1) { this.width = size.width; cx.notify(); } })
       // A drag released outside any cell ends without moving anything.
       .on_mouse_up("left", (_e, cx) => { this.pressed = null; this.over = null; this.tabPressed = null; this.tabOver = null; cx.notify(); })
@@ -625,7 +600,6 @@ export default class FolderBar extends View {
           .children(this.runs(c, shown, widths, { lastShown: shown[shown.length - 1], banded, cx })))
         .when(windowed, track))
       .when(windowed, (el) => el.child(this.marker(t, "right", cells.slice(end), (by, cx) => this.shift(by, cx))))
-      .child(add)
-      .when(Boolean(layer), (el) => el.child(layer));
+      .child(add);
   }
 }
