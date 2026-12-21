@@ -150,14 +150,10 @@ export function createLayout() {
   }
 
   // Agents of open cells in bar order, then those of folded cells. A hover-unfolded cell is folded for this: the
-  // peek is temporary and agent.next stays where it was.
-  function agentOrderOf(cells, items, frozen) {
+  // peek is temporary and agent.next stays where it was. Its agents follow its cells, in the frozen space order.
+  function agentOrderOf(cells) {
     const open = [], folded = [];
-    let peek = false;
-    for (const cell of cells) {
-      if (!cell.peeked) (cell.shape === "column" ? open : folded).push(...cell.item.agents);
-      else if (!peek) { peek = true; folded.push(...items.get(frozen.key).agents); }
-    }
+    for (const cell of cells) (cell.shape === "column" && !cell.peeked ? open : folded).push(...cell.item.agents);
     return [...open, ...folded].map((agent) => agent.address);
   }
 
@@ -174,7 +170,7 @@ export function createLayout() {
     groups.sort(byUrgency);
     if (input.frozen) freeze(groups, items, input.frozen);
     const cells = cellsOf(groups, input);
-    return { cells, items, agentOrder: agentOrderOf(cells, items, input.frozen) };
+    return { cells, items, agentOrder: agentOrderOf(cells) };
   }
 
   return { arrange, forget: (key) => opening.delete(key) };
