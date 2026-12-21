@@ -10,7 +10,7 @@ A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section be
 
 - The `folder-bar` mod shows the folders of `~/.config/herdr-space-folders.json`, the file the `space-folders` mod keeps: a folder band over its spaces, and a folder strip when it is folded. A fold in the bar shows in `space-folders` and the other way round.
 - Live sort: the group that needs you most (blocked, then done, then working, then idle) sits at the far left, and moves there the moment an agent changes its status. Nothing unfolds because a status changes.
-- Hover peek: a folded folder or space opens over the bar while the pointer is on it, and folds back 400 ms after the pointer leaves.
+- Hover peek: a folded folder or space unfolds in place while the pointer is on it, and folds back 400 ms after the pointer leaves. Nothing is written; its fold control keeps it open for good.
 - Drag a space header onto a folder band or a space to file it, onto a loose space to take it out, or reorder; drag a band onto another band to reorder folders.
 - "New space here" in a folder's menu files the new space in that folder.
 

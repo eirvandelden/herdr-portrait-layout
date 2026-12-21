@@ -4,7 +4,7 @@
 
 A herdr-app layout for a portrait monitor, and the three mods it needs: `tabs-bottom` (the tab strip under the sheet), `pane-header` (the pane header) and `folder-bar` (the bar at the bottom). The layout is `layouts/portrait.json`; the mods are in `mods/`. Etienne and anyone who installs it by clone and link use it. The layout and the first two mods are clones of Herdr's shipped files and stay diff-able against them. `folder-bar` started as a renamed copy of `portrait-tree` from Miguel Chitiva Diaz's `miguelalexanderdiaz/herdr-portrait-layout` and is now this repository's own code.
 
-This is plan 2 of 4. The bar shows the folders of the shared folders file, sorts groups by their most urgent agent and peeks a folded cell open on hover. The right-bar layout and its switch key, and the dotfiles install come later.
+This is plan 2 of 4. The bar shows the folders of the shared folders file, sorts groups by their most urgent agent and unfolds a folded cell in place on hover. The right-bar layout and its switch key, and the dotfiles install come later.
 
 ## Domain
 
@@ -32,7 +32,7 @@ Terms are in `GLOSSARY.md`: arrangement, bar, base order, cell, clone recipe, co
 - The copies keep their Apache-2.0 license (`LICENSE-APACHE`). Each copied `main.js` starts with a header that marks it as a changed copy. `folder-rules.mjs` keeps the MIT notice of `space-folders`. `NOTICE` names every copied file.
 - `herdr-right-sidebar-layout` stays installed until plan 4, so no mod here may share a name with `tabs-right` or `pane-right`.
 - A mod's stored folds belong to its name. Do not rename `folder-bar`. Nothing prunes stored space folds: a prune races a space list that is still loading.
-- The peek layer is an absolute child of the bar's root, drawn last. herdr-app has no click, drag or key command, so hover and click on it are checked by hand.
+- A peek unfolds the hovered folded cell in place; it has no layer. gpui-kit has no occlusion call, and the earlier layer over the bar let hover and clicks through to the cells beneath. herdr-app has no click, drag or key command, so hover and click on a peek are checked by hand.
 - herdr-app writes `jsconfig.json` and `*.d.ts` files into a loaded mod folder. They are git-ignored.
 - Never edit the shipped mods or layouts under `~/.config/herdr-app`. herdr-app overwrites them on update.
 - `tabs-bottom` opens the shipped `sheet-tabs` popup for its "more" buttons (`openOverlay({ mod: "sheet-tabs" })`), because the clone does not carry the popup code.
