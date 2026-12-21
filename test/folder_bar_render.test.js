@@ -1,5 +1,5 @@
 // Renders mods/folder-bar/main.js in node with fake host modules: the sandbox example end to end, from the shared
-// file to the elements drawn, and a peek opened and closed through the handlers the mod registered.
+// file to the elements drawn, and a peek unfolded in place and folded back through the handlers the mod registered.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { FILE_TEXT, agent, fakeStorage, folderData, snapshot } from "./sandbox.js";
@@ -82,44 +82,80 @@ test("draws the bands, the columns and the loose space in order", async () => {
   assert.deepEqual(at("head-"), ["head-api", "head-web", "head-nas", "head-scratch"]);
 });
 
-test("a folded folder is a strip and the bar draws no peek until the pointer is on it", async () => {
-  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  install({ data });
+// The sandbox folders with folder `id` folded.
+const foldedData = (id) => ({ ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === id })) });
+
+test("a folded folder is a strip and nothing unfolds until the pointer is on it", async () => {
+  install({ data: foldedData("fw") });
   const view = await start();
 
   draw(view);
 
   assert.ok(byId("strip-folder::fw"));
-  assert.equal(byId("peek"), undefined);
+  assert.equal(byId("band-folder::fw"), undefined);
   assert.deepEqual(at("head-"), ["head-nas", "head-scratch"]);
 });
 
-test("hovering a folded strip peeks it open, and it closes 400 ms after the pointer leaves", async () => {
-  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  install({ data });
+test("hovering a folded folder strip unfolds it in place, and it folds back 400 ms after the pointer leaves", async () => {
+  install({ data: foldedData("fw") });
   const view = await start();
   draw(view);
-  const strip = byId("strip-folder::fw");
 
-  strip.state.handlers.on_hover(true, cx());
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
   draw(view);
-  assert.ok(byId("peek"));
-  assert.ok(byId("col-api") && byId("col-web"));
-  assert.ok(byId("strip-folder::fw"), "the strip keeps its slot in the bar");
+  assert.equal(byId("strip-folder::fw"), undefined, "the strip is unfolded at its own place");
+  assert.deepEqual(at("band-"), ["band-folder::fw", "band-folder::fh"]);
+  assert.deepEqual(at("head-"), ["head-api", "head-web", "head-nas", "head-scratch"]);
 
-  byId("peek").state.handlers.on_hover(true, cx());
-  strip.state.handlers.on_hover(false, cx());
+  byId("run-folder::fw").state.handlers.on_hover(true, cx());
   clock += 5000;
   draw(view);
-  assert.ok(byId("peek"));
+  assert.ok(byId("band-folder::fw"), "the pointer on the band or the columns keeps it unfolded");
 
-  byId("peek").state.handlers.on_hover(false, cx());
+  byId("run-folder::fw").state.handlers.on_hover(false, cx());
   clock += 399;
   draw(view);
-  assert.ok(byId("peek"));
+  assert.ok(byId("col-api"));
   clock += 1;
   draw(view);
-  assert.equal(byId("peek"), undefined);
+  assert.ok(byId("strip-folder::fw"));
+  assert.equal(byId("col-api"), undefined);
+});
+
+test("hovering a folded space strip unfolds its column in place", async () => {
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+  assert.deepEqual(at("head-"), ["head-api", "head-web", "head-nas", "head-scratch"]);
+
+  byId("col-nas").state.handlers.on_hover(true, cx());
+  byId("col-nas").state.handlers.on_hover(false, cx());
+  clock += 400;
+  draw(view);
+  assert.ok(byId("strip-space:nas"));
+});
+
+test("a peek writes neither the shared folders nor the bar's storage", async () => {
+  install({ data: foldedData("fw") });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  const folders = shared.get("space-folders"), writes = globalThis.localStorage.writes;
+
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view);
+  byId("run-folder::fw").state.handlers.on_hover(false, cx());
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+  byId("col-nas").state.handlers.on_hover(false, cx());
+  clock += 400;
+  draw(view);
+
+  assert.equal(shared.get("space-folders"), folders);
+  assert.equal(globalThis.localStorage.writes, writes);
 });
 
 // The sandbox folders with an empty folded folder, Empty, at `at` in the list: no space matches its rule.
@@ -129,112 +165,73 @@ const withEmpty = (at) => {
   return { ...folderData(), list };
 };
 
-test("a hover on the empty folder strip under a space's peek leaves the peek open", async () => {
-  install({ data: withEmpty(2) });
-  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
-  const view = await start();
-  draw(view);
-  byId("strip-space:nas").state.handlers.on_hover(true, cx());
-  draw(view);
-
-  byId("strip-folder::fe").state.handlers.on_hover(true, cx());
-  byId("peek").state.handlers.on_hover(true, cx());
-  byId("strip-space:nas").state.handlers.on_hover(false, cx());
-  clock += 5000;
-  draw(view);
-
-  assert.ok(byId("peek"), "the layer is still drawn");
-  assert.ok(byId("col-nas"), "the peek still shows nas");
-});
-
-test("an empty folder strip opens no peek and leaves a shown peek as it is", async () => {
+test("an empty folder strip unfolds nothing and leaves a shown peek as it is", async () => {
   install({ data: withEmpty(1) });
   globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
   const view = await start();
   draw(view);
   byId("strip-folder::fe").state.handlers.on_hover(true, cx());
   draw(view);
-  assert.equal(byId("peek"), undefined);
+  assert.deepEqual(at("col-"), ["col-api", "col-web", "col-scratch"]);
   byId("strip-folder::fe").state.handlers.on_hover(false, cx());
-  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  const nas = byId("strip-space:nas");
+  nas.state.handlers.on_hover(true, cx());
   draw(view);
 
   byId("strip-folder::fe").state.handlers.on_hover(true, cx());
-  byId("strip-space:nas").state.handlers.on_hover(false, cx());
+  nas.state.handlers.on_hover(false, cx());
   draw(view);
-  assert.ok(byId("peek") && byId("col-nas"), "the peek of nas stays until its close");
+  assert.ok(byId("col-nas"), "the peek of nas stays until its close");
 
   clock += 400;
   draw(view);
-  assert.equal(byId("peek"), undefined);
-});
-
-test("a hover on a folded strip under the peek layer leaves the peek as it is", async () => {
-  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  install({ data });
-  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
-  const view = await start();
-  draw(view);
-  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
-  draw(view);
-
-  byId("strip-space:nas").state.handlers.on_hover(true, cx());
-  byId("peek").state.handlers.on_hover(true, cx());
-  byId("strip-folder::fw").state.handlers.on_hover(false, cx());
-  draw(view);
-
-  assert.ok(byId("peek") && byId("col-api") && byId("col-web"), "the peek still shows Work");
   assert.equal(byId("col-nas"), undefined);
 });
 
-test("a hover on a folded strip under a windowed peek keeps the peek's window where it was", async () => {
-  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  install({ data });
-  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
-  const view = await start();
-  draw(view, 600);
-  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
-  draw(view, 600);
-  byId("more-right").state.handlers.on_click({}, cx());
-  draw(view, 600);
-  assert.ok(byId("col-web") && !byId("col-api"), "the peek shows its second column");
-
-  byId("strip-space:nas").state.handlers.on_hover(true, cx());
-  draw(view, 600);
-
-  assert.ok(byId("col-web") && !byId("col-api"), "the peek still shows its second column");
-});
-
-test("a hover on a folded strip outside the peek layer switches the peek to it", async () => {
-  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  install({ data });
+test("moving straight onto another folded strip switches the peek to it", async () => {
+  install({ data: foldedData("fw") });
   globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
   const view = await start();
   draw(view);
   byId("strip-space:nas").state.handlers.on_hover(true, cx());
   draw(view);
+  byId("col-nas").state.handlers.on_hover(true, cx());
 
   byId("strip-folder::fw").state.handlers.on_hover(true, cx());
-  byId("strip-space:nas").state.handlers.on_hover(false, cx());
+  byId("col-nas").state.handlers.on_hover(false, cx());
   draw(view);
 
-  assert.ok(byId("peek") && byId("col-api") && byId("col-web"), "the peek shows Work");
+  assert.ok(byId("band-folder::fw") && byId("col-api") && byId("col-web"), "Work is unfolded");
+  assert.ok(byId("strip-space:nas"), "nas folded back at once");
   assert.equal(byId("col-nas"), undefined);
 });
 
-test("the unfold control of the peek unfolds the folder for good", async () => {
-  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  install({ data });
+test("a peek at the right of a windowed bar shifts the run so the whole unfolded cell shows", async () => {
+  install({ data: foldedData("fw"), agents: [agent("nas", "idle"), agent("scratch", "idle")] });
+  const view = await start();
+  draw(view, 700);
+  assert.equal(byId("more-right"), undefined, "the folded bar fits");
+
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view, 700);
+
+  assert.deepEqual(at("col-"), ["col-api", "col-web"]);
+  assert.ok(byId("more-left"));
+});
+
+test("the band's fold control of a hover-unfolded folder unfolds it for good", async () => {
+  install({ data: foldedData("fw") });
   const view = await start();
   draw(view);
   byId("strip-folder::fw").state.handlers.on_hover(true, cx());
   draw(view);
 
-  byId("peek-unfold").state.handlers.on_click({}, cx());
+  byId("fold-folder::fw").state.handlers.on_click({}, cx());
+  byId("run-folder::fw").state.handlers.on_hover(false, cx());
+  clock += 1000;
   draw(view);
 
   assert.equal(shared.get("space-folders")[""].list[0].folded, false);
-  assert.equal(byId("peek"), undefined);
   assert.ok(byId("band-folder::fw"));
 });
 
@@ -270,21 +267,51 @@ test("a click on a folded folder strip unfolds the folder in the shared value", 
   assert.ok(byId("band-folder::fw"));
 });
 
-test("a click on a folded space strip inside a peek unfolds that space and the peek stays", async () => {
-  const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  install({ data });
+test("the header's fold control of a hover-unfolded space unfolds it for good", async () => {
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-space:nas").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  byId("fold-space:nas").state.handlers.on_click({}, cx());
+  byId("col-nas").state.handlers.on_hover(false, cx());
+  clock += 1000;
+  draw(view);
+
+  assert.deepEqual(storedFolds(), []);
+  assert.ok(byId("col-nas"));
+});
+
+test("a folded space strip inside a peeked folder leaves the peek on its folder", async () => {
+  install({ data: foldedData("fw") });
   globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["web"]) });
   const view = await start();
   draw(view);
   byId("strip-folder::fw").state.handlers.on_hover(true, cx());
   draw(view);
-  byId("peek").state.handlers.on_hover(true, cx());
+  byId("run-folder::fw").state.handlers.on_hover(true, cx());
+
+  byId("strip-space:web").state.handlers.on_hover(true, cx());
+  draw(view);
+
+  assert.ok(byId("band-folder::fw") && byId("col-api") && byId("strip-space:web"));
+});
+
+test("a click on a folded space strip inside a peek unfolds that space and the peek stays", async () => {
+  install({ data: foldedData("fw") });
+  globalThis.localStorage = fakeStorage({ folded: JSON.stringify(["web"]) });
+  const view = await start();
+  draw(view);
+  byId("strip-folder::fw").state.handlers.on_hover(true, cx());
+  draw(view);
+  byId("run-folder::fw").state.handlers.on_hover(true, cx());
 
   click(byId("strip-space:web"));
   draw(view);
 
   assert.deepEqual(storedFolds(), []);
-  assert.ok(byId("peek"));
+  assert.ok(byId("band-folder::fw"), "Work stays unfolded by the hover");
   assert.ok(byId("col-web"), "web is drawn open inside the peek");
   assert.equal(shared.get("space-folders")[""].list[0].folded, true, "Work stays folded");
 });

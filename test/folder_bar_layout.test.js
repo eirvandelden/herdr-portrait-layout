@@ -1,7 +1,7 @@
 // Spec of mods/folder-bar/layout.mjs: the order of the bar's cells, what is folded, and what focus opens.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandRuns, createLayout } from "../mods/folder-bar/layout.mjs";
+import { bandRuns, createLayout, peekRegion } from "../mods/folder-bar/layout.mjs";
 import { agent, folderData, snapshot } from "./sandbox.js";
 
 function input(overrides = {}) {
@@ -107,18 +107,88 @@ test("a remote space sorts into its own machine's folders and a machine without 
   assert.deepEqual(keys(arrangement).slice(-2), ["space:vm-a/web", "space:vm-b/db"]);
 });
 
-test("a frozen order holds inside the peeked folder", () => {
-  const frozen = { key: "folder::fw", order: ["api", "web"] };
-  const arrangement = createLayout().arrange({ ...input({ data: foldedWork(), agents: [agent("web", "blocked")] }), frozen });
+// A peek of `key` as main.js opens it: the frozen order and index of its group in the last arrangement.
+const peekOf = (layoutInput, key) => peekRegion(createLayout().arrange(layoutInput), key);
+const shapes = (arrangement) => arrangement.cells.map((cell) => [cell.key, cell.shape, cell.width, cell.band?.folder.name ?? null, Boolean(cell.peeked)]);
 
-  assert.deepEqual(arrangement.peek.map((cell) => cell.key), ["space:api", "space:web"]);
-  assert.deepEqual(arrangement.items.get("folder::fw").columns.map((c) => c.key), ["space:web", "space:api"]);
+test("a peeked folder unfolds in place: its band over its columns, the cells to its right shift", () => {
+  const frozen = peekOf(input({ data: foldedWork() }), "folder::fw");
+  const arrangement = createLayout().arrange({ ...input({ data: foldedWork() }), frozen });
+
+  assert.deepEqual(shapes(arrangement), [
+    ["space:api", "column", 290, "Work", true],
+    ["space:web", "column", 290, "Work", true],
+    ["space:nas", "column", 290, "Home", false],
+    ["space:scratch", "column", 290, null, false],
+  ]);
 });
 
-test("a peeked space key yields its open column", () => {
-  const arrangement = createLayout().arrange({ ...input({ folded: new Set(["nas"]) }), frozen: { key: "space:nas", order: [] } });
+test("a folded space inside a peeked folder stays a strip", () => {
+  const folded = new Set(["web"]);
+  const frozen = peekOf(input({ data: foldedWork(), folded }), "folder::fw");
+  const arrangement = createLayout().arrange({ ...input({ data: foldedWork(), folded }), frozen });
 
-  assert.deepEqual(arrangement.peek.map((cell) => [cell.key, cell.shape, cell.width]), [["space:nas", "column", 290]]);
+  assert.deepEqual(shapes(arrangement).slice(0, 2), [["space:api", "column", 290, "Work", true], ["space:web", "strip", 34, "Work", true]]);
+});
+
+test("a peeked space key yields its open column in place", () => {
+  const folded = new Set(["nas"]);
+  const frozen = peekOf(input({ folded }), "space:nas");
+  const arrangement = createLayout().arrange({ ...input({ folded }), frozen });
+
+  assert.deepEqual(shapes(arrangement)[2], ["space:nas", "column", 290, "Home", true]);
+});
+
+test("a peeked group keeps the index it had when the peek opened while the live sort moves the others", () => {
+  const frozen = peekOf(input({ data: foldedWork() }), "folder::fw");
+  const blocked = { ...input({ data: foldedWork(), agents: [agent("scratch", "blocked")] }), frozen };
+
+  const arrangement = createLayout().arrange(blocked);
+
+  assert.equal(frozen.index, 0);
+  assert.deepEqual(keys(arrangement), ["space:api", "space:web", "space:scratch", "space:nas"]);
+});
+
+test("a frozen order holds inside the peeked folder", () => {
+  const frozen = peekOf(input({ data: foldedWork() }), "folder::fw");
+  const layout = createLayout();
+
+  const peeked = layout.arrange({ ...input({ data: foldedWork(), agents: [agent("web", "blocked")] }), frozen });
+  const closed = layout.arrange(input({ data: foldedWork(), agents: [agent("web", "blocked")] }));
+
+  assert.deepEqual(frozen.order, ["api", "web"]);
+  assert.deepEqual(keys(peeked).slice(0, 2), ["space:api", "space:web"]);
+  assert.deepEqual(closed.items.get("folder::fw").columns.map((c) => c.key), ["space:web", "space:api"]);
+});
+
+test("a peeked space inside an open folder keeps its folder's space order", () => {
+  const folded = new Set(["web"]);
+  const frozen = peekOf(input({ folded }), "space:web");
+
+  const arrangement = createLayout().arrange({ ...input({ folded, agents: [agent("web", "blocked")] }), frozen });
+
+  assert.deepEqual(frozen, { key: "space:web", order: ["api", "web"], index: 0, empty: false });
+  assert.deepEqual(keys(arrangement).slice(0, 2), ["space:api", "space:web"]);
+});
+
+test("peekRegion marks an empty folder and knows no unknown key", () => {
+  const data = folderData();
+  data.list.push({ id: "fg", name: "Games", match: "" });
+  const arrangement = createLayout().arrange(input({ data }));
+
+  assert.deepEqual(peekRegion(arrangement, "folder::fg"), { key: "folder::fg", order: [], index: 2, empty: true });
+  assert.equal(peekRegion(arrangement, "space:gone"), null);
+});
+
+test("a hover-unfolded cell counts as folded in the agent order", () => {
+  const agents = [agent("api", "blocked"), agent("web", "idle"), agent("scratch", "idle")];
+  const plain = createLayout().arrange(input({ data: foldedWork(), agents }));
+  const frozen = peekRegion(plain, "folder::fw");
+
+  const peeked = createLayout().arrange({ ...input({ data: foldedWork(), agents }), frozen });
+
+  assert.deepEqual(peeked.agentOrder, ["scratch-agent", "api-agent", "web-agent"]);
+  assert.deepEqual(peeked.agentOrder, plain.agentOrder);
 });
 
 test("agent order lists open cells first, then folded cells, in bar order", () => {

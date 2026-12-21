@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createBar } from "../mods/folder-bar/bar.mjs";
-import { MARKER, MIN_COL, planColumns } from "../mods/folder-bar/logic.mjs";
+import { peekRegion } from "../mods/folder-bar/layout.mjs";
 import { FILE_TEXT, agent, fakeHost, fakeStorage, folderData, snapshot, space } from "./sandbox.js";
 
 const keys = (arrangement) => arrangement.cells.map((cell) => cell.key);
@@ -95,31 +95,21 @@ test("toggling a cell that focus holds open only folds it back, without a write"
   assert.equal(bar.view(at("web")).cells[0].key, "folder::fw");
 });
 
-test("a peek leaves every cell's width and order outside its key unchanged", async () => {
+test("a peek unfolds only its own cell and writes nothing", async () => {
   const data = { ...folderData(), list: folderData().list.map((f) => ({ ...f, folded: f.id === "fw" })) };
-  const { bar } = await barWith({ "": FILE_TEXT(data) });
-  const shape = (arrangement) => arrangement.cells.map((cell) => [cell.key, cell.shape, cell.width]);
+  const host = fakeHost({ "": FILE_TEXT(data) });
+  const storage = fakeStorage({ folded: JSON.stringify(["nas"]) });
+  const bar = createBar({ host, storage });
+  await bar.refresh(snapshot().machines);
+  const shape = (arrangement) => arrangement.cells.map((cell) => [cell.key, cell.shape]);
   const plain = bar.view(snapshot());
+  const writes = [host.calls.length, host.sets.length, storage.writes];
 
-  const peeked = bar.view(snapshot(), { key: "folder::fw", order: ["web", "api"] });
+  const peeked = bar.view(snapshot(), peekRegion(plain, "folder::fw"));
 
-  assert.deepEqual(shape(peeked), shape(plain));
-  assert.deepEqual(peeked.peek.map((cell) => cell.key), ["space:web", "space:api"]);
-});
-
-test("a peek wider than the bar windows its columns most urgent first", async () => {
-  const names = ["s1", "s2", "s3", "s4", "s5", "s6"];
-  const data = { list: [{ id: "fx", name: "Many", match: "/many" }], of: {}, at: 1 };
-  const { bar } = await barWith({ "": FILE_TEXT(data) });
-  const spaces = names.map((name) => space(name, `/many/${name}`));
-  const agents = [agent("s5", "blocked"), agent("s2", "working")];
-
-  const { peek } = bar.view({ ...snapshot(), spaces, agents }, { key: "folder::fx", order: [] });
-  const plan = planColumns({ widths: peek.map((cell) => cell.width), width: 3 * MIN_COL + 34 + 2 * MARKER });
-
-  assert.deepEqual(peek.map((cell) => cell.key).slice(0, 2), ["space:s5", "space:s2"]);
-  assert.equal(plan.windowed, true);
-  assert.equal(plan.end - plan.start, 3);
+  assert.deepEqual(shape(plain), [["folder::fw", "strip"], ["space:nas", "strip"], ["space:scratch", "column"]]);
+  assert.deepEqual(shape(peeked), [["space:api", "column"], ["space:web", "column"], ["space:nas", "strip"], ["space:scratch", "column"]]);
+  assert.deepEqual([host.calls.length, host.sets.length, storage.writes], writes);
 });
 
 test("a space dropped on a band or a space in a folder goes in that folder", async () => {

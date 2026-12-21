@@ -1,10 +1,10 @@
-// Spec of mods/folder-bar/peek.mjs: which folded cell is peeked, where, and when it closes.
+// Spec of mods/folder-bar/peek.mjs: which folded cell is unfolded in place by a hover, and when it folds back.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPeek, peekBox } from "../mods/folder-bar/peek.mjs";
+import { createPeek } from "../mods/folder-bar/peek.mjs";
 
-const work = { key: "folder::fw", anchor: 120, order: ["api", "web"] };
-const home = { key: "folder::fh", anchor: 154, order: ["nas"] };
+const work = { key: "folder::fw", order: ["api", "web"], index: 0 };
+const home = { key: "folder::fh", order: ["nas"], index: 1 };
 
 test("nothing is peeked until the pointer is on a folded cell", () => {
   const peek = createPeek();
@@ -13,7 +13,7 @@ test("nothing is peeked until the pointer is on a folded cell", () => {
   assert.equal(peek.wakeIn(0), null);
 });
 
-test("a hover opens the peek with its anchor and order", () => {
+test("a hover opens the peek with its order and index", () => {
   const peek = createPeek();
 
   peek.hover(work, true, 0);
@@ -33,17 +33,33 @@ test("closes 400 ms after the last region is left", () => {
   assert.equal(peek.shown(1400), null);
 });
 
-test("moving from the cell to the layer keeps it open, in either event order", () => {
+test("moving from the strip to the unfolded cell keeps it open, in either event order", () => {
   const peek = createPeek();
   peek.hover(work, true, 0);
 
-  peek.hover("layer", true, 10);
+  peek.hoverOpen(work.key, true, 10);
   peek.hover(work, false, 10);
   assert.notEqual(peek.shown(5000), null);
 
-  peek.hover("layer", false, 6000);
+  peek.hoverOpen(work.key, false, 6000);
   assert.notEqual(peek.shown(6399), null);
   assert.equal(peek.shown(6400), null);
+
+  peek.hover(home, true, 7000);
+  peek.hover(home, false, 7010);
+  peek.hoverOpen(home.key, true, 7020);
+  assert.notEqual(peek.shown(9000), null);
+});
+
+test("the unfolded cell replaces the strip, which is no longer drawn to report the pointer leaving", () => {
+  const peek = createPeek();
+  peek.hover(work, true, 0);
+  peek.hoverOpen(work.key, true, 10);
+
+  peek.hoverOpen(work.key, false, 1000);
+
+  assert.notEqual(peek.shown(1399), null);
+  assert.equal(peek.shown(1400), null);
 });
 
 test("coming back before the timeout cancels the close", () => {
@@ -57,55 +73,30 @@ test("coming back before the timeout cancels the close", () => {
   assert.equal(peek.wakeIn(10000), null);
 });
 
-test("keeps its anchor and order while its key stays", () => {
+test("keeps its order and index while its key stays", () => {
   const peek = createPeek();
   peek.hover(work, true, 0);
 
-  peek.hover({ ...work, anchor: 0, order: ["web", "api"] }, true, 5);
+  peek.hover({ ...work, order: ["web", "api"], index: 3 }, true, 5);
 
   assert.deepEqual(peek.shown(6), work);
 });
 
-test("another folded cell gets its own anchor and order", () => {
+test("another folded cell gets its own order and index", () => {
   const peek = createPeek();
   peek.hover(work, true, 0);
+  peek.hoverOpen(work.key, true, 1);
 
   peek.hover(home, true, 5);
+  peek.hoverOpen(work.key, false, 6);
   peek.hover(work, false, 6);
 
   assert.deepEqual(peek.shown(500), home);
 });
 
-test("a hover on a cell under the drawn layer leaves the peek as it is", () => {
-  const peek = createPeek();
-  peek.hover(work, true, 0);
-  peek.place({ left: 120, width: 400 });
-  peek.hover("layer", true, 10);
-  peek.hover(work, false, 10);
-
-  peek.hover({ ...home, width: 34 }, true, 20);
-  peek.hover({ ...home, width: 34 }, false, 30);
-
-  assert.deepEqual(peek.shown(5000), work);
-  assert.equal(peek.wakeIn(5000), null);
-});
-
-test("a cell only partly under the layer, or beside it, still switches the peek", () => {
-  const peek = createPeek();
-  peek.hover(work, true, 0);
-  peek.place({ left: 120, width: 50 });
-
-  peek.hover({ ...home, width: 34 }, true, 5);
-  assert.deepEqual(peek.shown(6), home);
-
-  peek.place({ left: 154, width: 400 });
-  peek.hover({ ...work, width: 34 }, true, 7);
-  assert.deepEqual(peek.shown(8), work);
-});
-
 test("an empty folder never opens a peek nor replaces a shown one", () => {
   const peek = createPeek();
-  const empty = { key: "folder::fe", anchor: 600, width: 34, order: [], empty: true };
+  const empty = { key: "folder::fe", order: [], index: 4, empty: true };
 
   peek.hover(empty, true, 0);
   assert.equal(peek.shown(1), null);
@@ -117,22 +108,6 @@ test("an empty folder never opens a peek nor replaces a shown one", () => {
   assert.equal(peek.wakeIn(5), null);
 });
 
-test("a new key or a close forgets the drawn layer", () => {
-  const peek = createPeek();
-  const far = { key: "space:far", anchor: 600, width: 34, order: [] };
-  peek.hover(work, true, 0);
-  peek.place({ left: 120, width: 400 });
-
-  peek.hover(far, true, 5);
-  peek.hover({ ...home, width: 34 }, true, 6);
-  assert.deepEqual(peek.shown(7), home);
-
-  peek.place({ left: 100, width: 400 });
-  peek.close();
-  peek.hover({ ...work, width: 34 }, true, 8);
-  assert.deepEqual(peek.shown(9), work);
-});
-
 test("close ends the peek at once", () => {
   const peek = createPeek();
   peek.hover(work, true, 0);
@@ -142,26 +117,14 @@ test("close ends the peek at once", () => {
   assert.equal(peek.shown(1), null);
 });
 
-test("a layer event with no peek does nothing", () => {
+test("an unfolded-cell event with no peek, or of another key, does nothing", () => {
   const peek = createPeek();
 
-  peek.hover("layer", false, 0);
+  peek.hoverOpen(work.key, true, 0);
+  assert.equal(peek.shown(1), null);
 
-  assert.equal(peek.shown(1000), null);
-});
-
-test("peekBox starts at the anchor unless the bar's right edge stops it", () => {
-  assert.deepEqual(peekBox({ anchor: 100, content: 400, bar: 1000 }), { left: 100, width: 400 });
-  assert.deepEqual(peekBox({ anchor: 800, content: 400, bar: 1000 }), { left: 600, width: 400 });
-});
-
-test("peekBox keeps the layer inside the bar", () => {
-  for (const anchor of [0, 50, 500, 999, 5000, -30]) {
-    for (const content of [10, 400, 999, 3000]) {
-      const { left, width } = peekBox({ anchor, content, bar: 1000 });
-
-      assert.ok(left >= 0 && left + width <= 1000, `${anchor} ${content}`);
-    }
-  }
-  assert.equal(peekBox({ anchor: 10, content: 3000, bar: 1000 }).width, 1000);
+  peek.hover(home, true, 2);
+  peek.hoverOpen(work.key, true, 3);
+  peek.hover(home, false, 4);
+  assert.equal(peek.shown(404), null);
 });
