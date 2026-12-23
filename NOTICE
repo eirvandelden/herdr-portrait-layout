@@ -8,6 +8,7 @@ Everything below keeps its own Apache-2.0 license, see LICENSE-APACHE. Each copi
 ---------------------------------
 
 - layouts/portrait.json, from Herdr's main layout (layouts/main.json), changed: thirteen mirror edits, listed in test/layout.test.js.
+- layouts/landscape.json, from Herdr's main layout (layouts/main.json) through layouts/portrait.json, changed: the thirteen mirror edits and two landscape edits, listed in test/landscape_layout.test.js.
 - mods/tabs-bottom/main.js, from Herdr's sheet-tabs mod, changed: no panel code, window icons from its own folder, rounded bottom corners, no feet and no traffic-light gap.
 - mods/tabs-bottom/mod.json, from the same mod, with cloned_from added and a new title.
 - mods/tabs-bottom/win-close.svg, win-max.svg, win-min.svg and win-restore.svg, from Herdr's tabs mod, unchanged.

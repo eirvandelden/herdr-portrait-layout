@@ -12,10 +12,11 @@ const RIGHT_SIDEBAR_MODS = ["tabs-right", "pane-right"];
 const MODS = ["folder-bar", "pane-header", "tabs-bottom"];
 const SHIPPED_MODS = join(homedir(), ".config/herdr-app/mods");
 const EXPECTED_FILES = [
+  "layouts/landscape.json",
   "layouts/portrait.json",
   ...[
     "bar.mjs", "chevron-left.svg", "chevron-right.svg", "fold.svg", "folder-rules.mjs", "folder.svg", "layout.mjs", "logic.mjs", "main.js",
-    "mod.json", "peek.mjs", "plus.svg", "server.svg", "shared-folders.mjs", "space-folds.mjs", "spinner.svg", "unfold.svg",
+    "mod.json", "peek.mjs", "plus.svg", "server.svg", "shared-folders.mjs", "space-folds.mjs", "spinner.svg", "stack.mjs", "unfold.svg",
   ].map((name) => `mods/folder-bar/${name}`),
   ...["close.svg", "main.js", "mod.json", "split-down.svg", "split-right.svg", "unzoom.svg", "zoom.svg"].map((name) => `mods/pane-header/${name}`),
   ...["main.js", "mod.json", "win-close.svg", "win-max.svg", "win-min.svg", "win-restore.svg"].map((name) => `mods/tabs-bottom/${name}`),
@@ -28,7 +29,7 @@ const shippedModNames = () =>
     .filter((entry) => entry.isDirectory() && !lstatSync(join(SHIPPED_MODS, entry.name)).isSymbolicLink())
     .map((entry) => entry.name);
 
-test("tracks exactly the portrait layout and the three mods under layouts/ and mods/", () => {
+test("tracks exactly the portrait and landscape layouts and the three mods under layouts/ and mods/", () => {
   assert.deepEqual(trackedFiles("layouts", "mods"), [...EXPECTED_FILES].sort());
 });
 
@@ -77,7 +78,7 @@ test(
 
 // The files that are copies of other projects' files. folder-bar's other modules are this repository's own, MIT.
 const COPIED = [
-  "layouts/portrait.json",
+  "layouts/portrait.json", "layouts/landscape.json",
   "mods/tabs-bottom/main.js", "mods/tabs-bottom/mod.json", "mods/tabs-bottom/win-close.svg", "mods/tabs-bottom/win-max.svg",
   "mods/tabs-bottom/win-min.svg", "mods/tabs-bottom/win-restore.svg",
   "mods/pane-header/main.js", "mods/pane-header/mod.json", "mods/pane-header/close.svg", "mods/pane-header/split-down.svg",

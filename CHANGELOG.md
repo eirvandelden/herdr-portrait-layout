@@ -4,6 +4,13 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
+## Unreleased
+
+### Added
+
+- The `landscape` layout, in `layouts/landscape.json`: the same work column as `portrait` (window strip, sheet, tab strip at the bottom) with the bar at the right, 320 px wide and resizable from 200 to 600 px. The stock palette lists it as "Layout: Landscape".
+- The `folder-bar` mod draws a stack in `landscape`: the cells top to bottom in live-sort order, an open space as its header and whole tree, a folded space or folder as a 34 px row, an open folder as a 34 px band with its spaces indented under it, ▲ ▼ markers for the cells out of view, a lit drop target, and a "New space" row at the end. During a drag, resting on ▲ or ▼ scrolls the stack. The bar scrolls to the active space when focus moves. Folds are shared with `portrait`.
+
 ## 0.2.0 - 2026-12-20
 
 ### Added

@@ -1,18 +1,22 @@
 # Glossary
 
 - **Arrangement** — what the bar model returns for one render: the cells in live-sort order, the groups and columns by key, and the agent order.
-- **Bar** — the `sidebar` node at the bottom of the `portrait` layout and the `folder-bar` mod it shows. Avoid: panel, footer, status line.
+- **Bar** — the `sidebar` node at the bottom of the `portrait` layout or the right of the `landscape` layout, and the `folder-bar` mod it shows. Avoid: panel, footer, status line.
 - **Base order** — per machine (this computer first, then by name), its folders in `list` order, then its loose spaces in herdr's space order; inside a folder, herdr's space order. Live-sort ties keep it.
-- **Cell** — one slot of the bar's row: a column, a space strip or a folder strip. `planColumns` windows cells.
+- **Cell** — one slot of the bar's row or stack: a column, a space strip or a folder strip. `planColumns` windows the row's cells.
 - **Clone recipe** — the header, renames and hand edits that rebuild a copied file from its source; each clone test applies it and compares.
-- **Column** — an open space in the bar, 290 px or wider.
+- **Column** — an open space in the bar: 290 px or wider in the row, the bar's full width in the stack.
+- **Edge marker** — the ‹ › of the row or the ▲ ▼ of the stack: how many cells are out of view on that side, and the most urgent glyph among them; a click moves one cell that way.
+- **Entry** — one direct child of the stack's scroll area: a folder band, a cell, or a peeked folder's band with its cells as one entry. `scroll_to_item` counts entries.
 - **Feet** — the `foot-left.svg` and `foot-right.svg` pictures that join an active tab to the sheet in herdr-app's `sheet-tabs`. `tabs-bottom` has none.
 - **Focus opening** — a folded folder or space shown open because focus moved into it; kept in memory only, never stored, and folded again when focus leaves.
-- **Folder** — one entry of a machine's `list` in the shared folders.
-- **Folder band** — the 24 px row over an open folder's columns and space strips: icon, name, colour rule, fold button. Avoid: folder header, title bar.
+- **Folder** — one item of a machine's `list` in the shared folders.
+- **Folder band** — the row over an open folder's columns and space strips. In the row it is 24 px: fold button, icon, name, colour rule. In the stack it is 34 px, with the icon and name where a folder strip has them and the fold button at the right; the folder's cells sit indented under it behind a rule in its colour. Avoid: folder header, title bar.
 - **Folder fold** — a folder's `folded` flag in the shared folders; the bar and `space-folders` show the same one.
-- **Folder strip** — a folded or empty folder, 34 px: icon, agent marks most urgent first, name down the spine.
+- **Folder strip** — a folded or empty folder, 34 px: icon, agent marks most urgent first, name down the spine; in the stack, a 34 px row with the name written across.
 - **Group** — a folder with its spaces, or one loose space. The live sort moves groups.
+- **Landscape** — the layout `layouts/landscape.json`: the work column on the left, the bar on the right, drawn as the stack.
+- **Landscape edit** — one listed difference between `layouts/landscape.json` and `layouts/portrait.json`; `test/landscape_layout.test.js` applies the list.
 - **Live sort** — groups by rank, high to low, and spaces inside a folder the same way; ties keep the base order. It runs the moment an agent changes its status.
 - **Loose space** — a space that `folderOf` puts in no folder; it sorts as a one-space group.
 - **Mirror edit** — one listed difference between `layouts/portrait.json` and the shipped `main.json` it was cloned from; `test/layout.test.js` applies the list to compare both files.
@@ -23,7 +27,8 @@
 - **Sheet** — the rounded `sheet` row in the `background` color that holds a layout's tab block, on `chrome`, as in herdr-app's `main` layout. Avoid: card, frame.
 - **Sheet margin** — the childless rows `sheet-left-margin`, `sheet-right-margin` and `work-top` that show `chrome` around the sheet; the `sheet_margin` option sets them. Avoid: gutter, padding.
 - **Space fold** — Etienne's fold of one space, kept in `folder-bar`'s own storage.
-- **Space strip** — a folded space in the bar, 34 px, like a book spine.
+- **Space strip** — a folded space in the bar, 34 px, like a book spine; in the stack, a 34 px row with the name written across.
+- **Stack** — the bar drawn top to bottom in `landscape`: one vertical scroll area of entries. Portrait's drawing is the row. Not herdr-app's `stack` layout node.
 - **Tab strip** — the `tabs` block under the sheet, drawn by `tabs-bottom`. Avoid: tabs bar.
 - **Window strip** — the 32 px `window-strip` row first in the work column, a `window_drag` area that keeps the macOS traffic lights over `chrome` and not over the panes. The `window_strip` option hides it (`off`) for full screen. Avoid: title bar, drag bar.
 - **Work column** — the `work` node: the window strip, the sheet margin, the sheet with the active tab's panes, then the tab strip. Every layout of the repository uses the same one.
